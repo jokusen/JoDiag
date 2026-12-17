@@ -40,3 +40,9 @@ python -m jodiag.ddt_preview --ddt-root "/path/to/DDT4ALL"
 The preview is partial and is not a safety boundary or a replacement for
 checking the original labels. Unknown text is preserved. No expert-mode
 or ECU coding functions are added.
+
+## Offline desktop viewer
+
+Run `python -m jodiag.gui` (Tkinter required). The viewer inventories local DDT XML indexes/ZIP archives, reports exact and approximate matches, measures display-translation coverage and imports decoded Renault-0435R JoRDKS JSON samples. It does not assign physical wheel positions, validate RF independently, launch diagnostic sessions or alter vehicle data. All file selection is local. Do not publish manufacturer databases or vehicle reports.
+
+PyRen is an independent optional tool. Its CLIP mode requires a separately lawfully obtained database; no CLIP files are bundled. JoMeasure hardware integration awaits a verified interface specification.

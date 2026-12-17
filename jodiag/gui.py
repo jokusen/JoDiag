@@ -1,0 +1,65 @@
+"""Small offline JoDiag desktop viewer; no vehicle connection."""
+import json
+import tkinter as tk
+from tkinter import ttk,filedialog,messagebox
+from pathlib import Path
+from .catalog import inspect,coverage
+from .database import load,compare
+from .ddt_preview import german
+from .rdks import sample
+
+class App:
+    def __init__(self,root):
+        self.root=root
+        root.title("JoDiag – Offline-Diagnose")
+        root.geometry("1000x640")
+        self.paths=[]
+        f=ttk.Frame(root,padding=12); f.pack(fill="both",expand=True)
+        ttk.Label(f,text="JoDiag | Datenbank & Messwerte",font=("TkDefaultFont",16,"bold")).pack(anchor="w")
+        ttk.Label(f,text="Nur lokale Auswertung – keine Fahrzeugverbindung oder Codierung").pack(anchor="w",pady=6)
+        row=ttk.Frame(f);row.pack(fill="x")
+        ttk.Button(row,text="Datenbank hinzufügen",command=self.add).pack(side="left")
+        ttk.Button(row,text="Übersetzungsabdeckung",command=self.audit).pack(side="left")
+        ttk.Button(row,text="RDKS-JSON importieren",command=self.rdks).pack(side="left")
+        self.listbox=tk.Listbox(f,height=4);self.listbox.pack(fill="x",pady=5)
+        row=ttk.Frame(f);row.pack(fill="x")
+        self.fields={}
+        for name,default in [("Projekt","x65"),("Gruppe","Injection"),("Diag",""),("Supplier",""),("Soft",""),("Version","")]:
+            ttk.Label(row,text=name).pack(side="left")
+            ent=ttk.Entry(row,width=10);ent.insert(0,default);ent.pack(side="left",padx=3);self.fields[name]=ent
+        ttk.Button(row,text="Vergleichen",command=self.match).pack(side="left")
+        panel=ttk.Frame(f);panel.pack(fill="both",expand=True,pady=8)
+        self.out=tk.Text(panel,wrap="word",state="disabled")
+        scroll=ttk.Scrollbar(panel,command=self.out.yview);self.out.configure(yscrollcommand=scroll.set)
+        scroll.pack(side="right",fill="y");self.out.pack(side="left",fill="both",expand=True)
+    def show(self,value):
+        self.out.configure(state="normal");self.out.delete("1.0","end")
+        self.out.insert("end",json.dumps(value,ensure_ascii=False,indent=2));self.out.configure(state="disabled")
+    def safe(self,fn):
+        try:self.show(fn())
+        except Exception as e:messagebox.showerror("JoDiag",str(e))
+    def add(self):
+        p=filedialog.askopenfilename(filetypes=[("DDT Index","*.xml *.zip"),("Alle Dateien","*")])
+        if not p:return
+        def run():
+            info=inspect(p)
+            if p not in self.paths:self.paths.append(p);self.listbox.insert("end",p)
+            return info
+        self.safe(run)
+    def match(self):
+        self.safe(lambda:[{"source":p,"matches":compare(load(p),self.fields["Gruppe"].get(),[self.fields[k].get() for k in ("Diag","Supplier","Soft","Version")],self.fields["Projekt"].get() or None)} for p in self.paths])
+    def audit(self):
+        p=filedialog.askdirectory()
+        if p:self.safe(lambda:coverage(p,self.fields["Projekt"].get(),german()))
+    def rdks(self):
+        p=filedialog.askopenfilename(filetypes=[("JSON","*.json")])
+        if not p:return
+        def run():
+            q=Path(p)
+            if q.stat().st_size>16*1024*1024:raise ValueError("JSON too large")
+            data=json.loads(q.read_text(encoding="utf-8"))
+            return [sample(x) for x in data] if isinstance(data,list) else sample(data)
+        self.safe(run)
+def main():
+    root=tk.Tk();App(root);root.mainloop()
+if __name__=="__main__":main()
