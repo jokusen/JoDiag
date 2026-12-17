@@ -22,3 +22,21 @@ Identifiers are examples, not vehicle data. Exact identifier matches are not pro
 - No automatic ECU coding. No manufacturer files, vehicle identifiers or logs in this repository.
 
 DDT4all and PyRen remain independent projects with their own licenses. Manufacturer databases are not included. This code is MIT licensed.
+
+## DDT4all German preview
+
+The optional preview imports DDT4all from an existing installation. It uses
+a manually curated German dictionary and modifies display labels only, after
+the original widget initialization. It does not change diagnostic requests,
+button actions, values, units, or manufacturer database files.
+
+Run with the Python environment of the DDT4all installation, from this repo:
+
+```sh
+python -m jodiag.ddt_preview --ddt-root "/path/to/DDT4ALL" --self-test
+python -m jodiag.ddt_preview --ddt-root "/path/to/DDT4ALL"
+```
+
+The preview is partial and is not a safety boundary or a replacement for
+checking the original labels. Unknown text is preserved. No expert-mode
+or ECU coding functions are added.
