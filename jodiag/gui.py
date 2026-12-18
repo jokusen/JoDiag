@@ -9,6 +9,8 @@ from .ddt_preview import german
 from .rdks import sample
 from .obd_replay import import_log
 from .identify import report
+from .fleet import load_fleet,describe,default_path
+from .lpg import load_csv,summarize
 
 class App:
     def __init__(self,root):
@@ -16,6 +18,7 @@ class App:
         root.title("JoDiag – Offline-Diagnose")
         root.geometry("1000x640")
         self.paths=[]
+        self.vehicles=[]
         f=ttk.Frame(root,padding=12); f.pack(fill="both",expand=True)
         ttk.Label(f,text="JoDiag | Datenbank & Messwerte",font=("TkDefaultFont",16,"bold")).pack(anchor="w")
         ttk.Label(f,text="Nur lokale Auswertung – keine Fahrzeugverbindung oder Codierung").pack(anchor="w",pady=6)
@@ -25,6 +28,12 @@ class App:
         ttk.Button(row,text="RDKS-JSON importieren",command=self.rdks).pack(side="left")
         ttk.Button(row,text="OBD-Protokoll importieren",command=self.obd).pack(side="left")
         ttk.Button(row,text="ECU-Liste vergleichen",command=self.batch).pack(side="left")
+        fleetbar=ttk.Frame(f);fleetbar.pack(fill="x",pady=4)
+        ttk.Button(fleetbar,text="Fahrzeugliste laden",command=self.fleet).pack(side="left")
+        self.vehicle=ttk.Combobox(fleetbar,state="readonly",width=48)
+        self.vehicle.pack(side="left",padx=4)
+        self.vehicle.bind("<<ComboboxSelected>>",self.select_vehicle)
+        ttk.Button(fleetbar,text="Autogas-CSV auswerten",command=self.lpg).pack(side="left")
         self.listbox=tk.Listbox(f,height=4);self.listbox.pack(fill="x",pady=5)
         row=ttk.Frame(f);row.pack(fill="x")
         self.fields={}
@@ -36,6 +45,26 @@ class App:
         self.out=tk.Text(panel,wrap="word",state="disabled")
         scroll=ttk.Scrollbar(panel,command=self.out.yview);self.out.configure(yscrollcommand=scroll.set)
         scroll.pack(side="right",fill="y");self.out.pack(side="left",fill="both",expand=True)
+        if default_path().is_file():
+            self.safe(lambda:self.populate_fleet(default_path()))
+    def populate_fleet(self,p):
+        self.vehicles=load_fleet(p)
+        self.vehicle.configure(values=[r["name"] for r in self.vehicles])
+        self.vehicle.set("")
+        return {"Fahrzeuge":len(self.vehicles),"Hinweis":"Private lokale Liste; keine automatische Verbindung."}
+    def fleet(self):
+        p=filedialog.askopenfilename(filetypes=[("JSON","*.json")])
+        if p:self.safe(lambda:self.populate_fleet(p))
+    def select_vehicle(self,event=None):
+        i=self.vehicle.current()
+        if i<0:return
+        r=self.vehicles[i]
+        self.fields["Projekt"].delete(0,"end")
+        self.fields["Projekt"].insert(0,r.get("project") or "")
+        self.show(describe(r))
+    def lpg(self):
+        p=filedialog.askopenfilename(filetypes=[("Normalisierte CSV","*.csv")])
+        if p:self.safe(lambda:summarize(load_csv(p)))
     def show(self,value):
         self.out.configure(state="normal");self.out.delete("1.0","end")
         self.out.insert("end",json.dumps(value,ensure_ascii=False,indent=2));self.out.configure(state="disabled")

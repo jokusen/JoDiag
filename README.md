@@ -70,3 +70,23 @@ An identifier match is not a write-compatibility guarantee.
 The XML parser rejects DTDs in UTF-8 and UTF-16. These offline importers do
 not install definitions, clear DTCs, start diagnostic sessions or alter
 vehicle configuration.
+
+## Private fleet and autogas data
+
+JoDiag can load a local `private/fleet.json` (ignored by Git) with schema
+`jodiag.fleet.v1` and a list of vehicle records. The GUI selects a vehicle
+and, where available, its DDT project. Diagnostic routes are planning
+metadata, not claims of hardware compatibility. No personal inventory is
+shipped with this project.
+
+LPG/CNG support begins with a normalized CSV importer. Required columns:
+`time_s,fuel_mode`; optional columns include `rpm,petrol_injection_ms,
+gas_injection_ms,gas_pressure_absolute_kpa,gas_pressure_differential_kpa,
+manifold_pressure_absolute_kpa,gas_temperature_c,reducer_temperature_c,
+battery_v,stft_pct,ltft_pct`. Fuel modes: petrol, lpg, cng, switching,
+unknown. Empty optional values are missing, not zero. Source adapters
+must explicitly establish units and pressure reference before conversion.
+The viewer computes descriptive statistics per fuel mode, not calibration
+advice. Vendor-specific communication and log conversion are not yet
+implemented; use the appropriate manufacturer's interface and software.
+No gas ECU writes or calibration functions are provided.
