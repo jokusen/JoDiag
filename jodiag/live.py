@@ -19,7 +19,7 @@ ALLOWED = READS | ONE_SHOT
 STATUS = {"NO DATA", "UNABLE TO CONNECT", "STOPPED", "BUS ERROR", "CAN ERROR",
           "ERROR", "?", "BUFFER FULL", "BUS INIT: ERROR"}
 
-def parse_reply(command, reply):
+def parse_reply(command, reply, *, multiframe=False):
     if command not in ALLOWED:
         raise ValueError("Request not permitted")
     lines = [line.strip().upper() for line in reply.splitlines() if line.strip()]
@@ -34,19 +34,22 @@ def parse_reply(command, reply):
         if not re.fullmatch(r"7E[89A-F] (?:[0-9A-F]{2} ){0,7}[0-9A-F]{2}", line):
             raise ValueError("Unexpected CAN response format or identifier")
         ident, data = line.split(" ", 1)
-        if int(data[:2], 16) >> 4:
-            raise ValueError("Only single-frame live responses are supported")
+        kind = int(data[:2], 16) >> 4
+        if kind != 0 and not (multiframe and command == "03" and kind in (1, 2)):
+            raise ValueError("Only single-frame live responses are supported unless Mode 03 multiframe is enabled")
         frames.append({"id": ident, "data": data})
     if not frames:
         raise ValueError("Empty CAN response")
-    if len({f["id"] for f in frames}) != len(frames):
-        raise ValueError("Repeated ECU response")
     records = decode(command, frames)
+    if len({r["ecu"] for r in records}) != len(records):
+        raise ValueError("Repeated completed ECU response")
     status = "ok" if any(r["status"] == "ok" for r in records) else "negative_response"
     return {"status": status, "frames": frames, "records": records}
 
 class Session:
-    def __init__(self, transport):
+    def __init__(self, transport, *, multiframe=False):
+        if type(multiframe) is not bool:raise ValueError("Invalid multiframe option")
+        self.multiframe = multiframe
         self.transport = transport
         self.ready = False
         self.supported = set()
@@ -76,11 +79,16 @@ class Session:
             if not self.discovered or self.dtc_requested:
                 raise ValueError("DTC read requires discovery and is limited to once")
             self.dtc_requested = True
-        row = {"command": command, "time_unix_s": time.time(),
+        row = {"command": command, "multiframe": self.multiframe and command == "03", "time_unix_s": time.time(),
                "elapsed_s": time.monotonic() - self.origin}
         try:
+            # Enable adapter-managed ISO-TP flow control only for the explicit DTC read.
+            if row["multiframe"] and _exchange(self.transport,"ATCFC1") != "OK":
+                raise OSError("Adapter rejected flow control")
             row["raw"] = _exchange(self.transport, command)
-            row.update(parse_reply(command, row["raw"]))
+            if row["multiframe"] and _exchange(self.transport,"ATCFC0") != "OK":
+                raise OSError("Adapter rejected flow-control reset")
+            row.update(parse_reply(command, row["raw"],multiframe=row["multiframe"]))
             if command == "0100":
                 self.discovered = row["status"] == "ok"
                 self.supported = {"01" + pid for r in row["records"]
@@ -118,13 +126,15 @@ def replay_recording(path):
             if command not in ALLOWED:
                 raise ValueError("Unsupported recording command")
             if row["status"] in {"ok", "negative_response"}:
-                parsed = parse_reply(command, row["raw"])
+                mf = row.get("multiframe",False)
+                if type(mf) is not bool:raise ValueError("Invalid recording flow-control mode")
+                parsed = parse_reply(command, row["raw"],multiframe=mf)
                 if parsed["status"] != row["status"]:
                     raise ValueError("Recording status mismatch")
                 result.append({"command": command, "records": parsed["records"]})
             else:
                 result.append({"command": command, "records": [{"status": row["status"]}]})
-            for key in ("elapsed_s", "time_unix_s", "raw", "error"):
+            for key in ("elapsed_s", "time_unix_s", "raw", "error", "multiframe"):
                 if key in row:
                     result[-1][key] = row[key]
     return result
@@ -137,7 +147,8 @@ def main():
     run.add_argument("--port", required=True)
     run.add_argument("--baud", type=int, choices=(38400, 115200, 500000), default=115200)
     run.add_argument("--pid", choices=sorted(READS - {"0100"}), action="append", default=[])
-    run.add_argument("--dtc", action="store_true", help="One stored-code request; single-frame only")
+    run.add_argument("--dtc", action="store_true", help="One stored-code request")
+    run.add_argument("--multiframe-dtc",action="store_true",help="Experimental adapter-managed flow control; requires --dtc")
     run.add_argument("--samples", type=int, choices=range(1, 21), default=1)
     run.add_argument("--log", type=Path, required=True, help="New local JSONL file")
     run.add_argument("--confirm-stationary-read", action="store_true")
@@ -151,7 +162,7 @@ def main():
         p.error("Use a .jsonl recording file")
     from .live_run import capture
     result = capture(a.port, a.baud, a.log, a.pid, a.samples,
-                     confirmed=True, read_dtc=a.dtc, notify=lambda row: print(json.dumps(row, ensure_ascii=False)))
+                     confirmed=True, read_dtc=a.dtc, multiframe=a.multiframe_dtc, notify=lambda row: print(json.dumps(row, ensure_ascii=False)))
     if result != "ok":
         print("Capture ended: " + result)
         return 1

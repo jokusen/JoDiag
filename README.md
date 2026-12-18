@@ -170,8 +170,8 @@ values against elapsed monotonic time for new recordings; older recordings retai
 adapter settings, not ECU configuration; disconnect/power-cycle the dedicated
 adapter before using other software. Never use while driving.
 
-Only single-frame standard responses from 7E8–7EF are accepted; multi-frame
-live responses, 29-bit live CAN, KWP live, UDS, DTC clearing, RDKS learning
+Standard responses from 7E8–7EF are accepted; multi-frame Mode 03 is optional.
+29-bit live CAN, KWP live, UDS, DTC clearing, RDKS learning
 and OEM-specific EV/gas data are not supported. No arbitrary commands or
 automatic protocol search. Stop on errors or no data. Simulated tests are
 not proof of compatibility with any adapter or vehicle.
@@ -202,9 +202,9 @@ is implied by the simulated GUI integration test.
 
 The optional CLI flag `--dtc` or the explicit checkbox in the connection
 dialog requests stored generic OBD DTCs (Mode 03) once, after successful
-discovery. Live single-frame responses only: if a multi-frame response
-arrives, the capture stops with an error and records the raw reply. It
-does not send flow control or silently present a partial list as complete.
+discovery. Single-frame responses are the default. The separate experimental opt-in
+allows adapter-managed ISO-TP flow control for the one-shot Mode 03 request.
+Incomplete or invalid replies stop the capture; no partial list is treated as complete.
 Offline multi-frame CAN decoding remains available. No Mode 04 or other
 write service is implemented. A successful empty code list is different
 from no response, a failed request, or an unqueried ECU.
@@ -257,7 +257,7 @@ adapter-information probe. No hardware qualification has occurred.
 
 ### Explicit WLAN/TCP and BLE adapters
 
-The network CLI is separate from the serial GUI:
+The network CLI is also accessible via the common connection dialog (Serial, WLAN/TCP, BLE):
 
 ```sh
 python -m jodiag.network --help
@@ -298,3 +298,27 @@ timeouts, routing failures, unreachable networks, connection refusal and
 other errors. Raw warning strings and private endpoints are not included
 in the category summary. These warnings describe the collector path,
 not independently verified sensor failures.
+
+### Experimental multi-frame Mode 03
+
+The default remains single-frame. Explicitly select stored-code reading
+and the additional multi-frame checkbox, or pass `--dtc --multiframe-dtc`
+to either serial or TCP capture. The adapter temporarily enables automatic
+ISO-TP flow control using ATCFC1. JoDiag itself does not construct
+flow-control CAN frames. After receiving a complete adapter prompt it
+requests ATCFC0 again, then validates and reassembles the received frames.
+Only Mode 03 with standard 11-bit response IDs is accepted in this mode.
+Wrong sequence numbers, truncated responses and duplicate completed ECU
+responses are rejected. A transport failure stops the session; after
+a failed session disconnect/power-cycle the adapter before reuse.
+Raw replies and the selected mode are kept in the local recording.
+
+The ELM327 formatting and automatic flow-control behavior is documented
+at https://scandoc.de/en/develop/elm327.html .
+Actual clone/adapter behavior is not yet qualified. This is not a full
+manufacturer-specific fault scan.
+
+The common connection dialog now offers explicit local TCP and BLE
+settings without automatic network/device discovery. Serial and TCP
+allow bounded capture; BLE allows only the adapter-information probe.
+No settings are saved or connected automatically.

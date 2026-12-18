@@ -65,6 +65,7 @@ def main():
             a.add_argument("--pid",choices=sorted(READS-{"0100"}),action="append",default=[])
             a.add_argument("--samples",type=int,choices=range(1,21),default=1)
             a.add_argument("--dtc",action="store_true")
+            a.add_argument("--multiframe-dtc",action="store_true")
             a.add_argument("--confirm-stationary-read",action="store_true")
     b=sub.add_parser("ble-probe")
     for key in ("address","tx","rx"):b.add_argument("--"+key,required=True)
@@ -77,7 +78,7 @@ def main():
     validate_endpoint(a.host,a.port)
     if a.action=="tcp-probe":print(json.dumps(tcp_probe(a.host,a.port),indent=2));return 0
     if not a.confirm_stationary_read:p.error("Explicit stationary vehicle and CAN protocol confirmation required")
-    result=capture(a.host,a.port,a.log,a.pid,a.samples,confirmed=True,read_dtc=a.dtc,
+    result=capture(a.host,a.port,a.log,a.pid,a.samples,confirmed=True,read_dtc=a.dtc,multiframe=a.multiframe_dtc,
                    factory=TcpTransport,notify=lambda row:print(json.dumps(row)))
     print("Capture ended: "+result)
     return 0 if result=="ok" else 1

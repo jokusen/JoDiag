@@ -58,3 +58,38 @@ class ConnectGuiTests(unittest.TestCase):
         self.assertEqual(self.dialog.status.get(),"Beendet: ok")
         self.dialog.view()
         self.assertEqual(self.rows[-1]["records"][0]["value"],800)
+
+    def test_tcp_mode_probe_and_capture(self):
+        self.dialog.mode.set("WLAN/TCP");self.dialog.update_mode()
+        self.dialog.port.set("192.168.10.1")
+        self.dialog.tcp_port.insert(0,"35000")
+        self.assertEqual(str(self.dialog.refresh.cget("state")),"disabled")
+        with patch("jodiag.connect_gui.messagebox.askyesno",return_value=True),patch(
+            "jodiag.connect_gui.tcp_probe",return_value={"adapter_identity":"SIM"}) as check:
+            self.dialog.probe();self.finish()
+            check.assert_called_once_with("192.168.10.1",35000)
+        p=Path(self.tmp.name)/"tcp.jsonl"
+        with patch("jodiag.connect_gui.messagebox.askyesno",return_value=True),patch(
+            "jodiag.connect_gui.filedialog.asksaveasfilename",return_value=str(p)),patch(
+            "jodiag.connect_gui.capture",return_value="ok") as run:
+            self.dialog.run_capture();self.finish()
+            from jodiag.tcp_transport import TcpTransport
+            self.assertIs(run.call_args.kwargs["factory"],TcpTransport)
+            self.assertEqual(run.call_args.args[:2],("192.168.10.1",35000))
+
+    def test_ble_mode_probe_only(self):
+        from unittest.mock import AsyncMock
+        self.dialog.mode.set("BLE");self.dialog.update_mode()
+        self.dialog.port.set("00:11:22:33:44:55")
+        self.dialog.tx.insert(0,"0000fff1-0000-1000-8000-00805f9b34fb")
+        self.dialog.rx.insert(0,"0000fff2-0000-1000-8000-00805f9b34fb")
+        self.assertEqual(str(self.dialog.run_button.cget("state")),"disabled")
+        with patch("jodiag.connect_gui.messagebox.askyesno",return_value=True),patch(
+            "jodiag.connect_gui.ble_probe",new_callable=AsyncMock,return_value={"adapter_identity":"SIM"}) as check:
+            self.dialog.probe();self.finish()
+            self.assertEqual(check.await_count,1)
+        with patch("jodiag.connect_gui.capture") as capture:
+            self.dialog.run_capture();capture.assert_not_called()
+        self.assertEqual(str(self.dialog.run_button.cget("state")),"disabled")
+        self.dialog.mode.set("Serial");self.dialog.update_mode()
+        self.assertEqual(str(self.dialog.run_button.cget("state")),"normal")

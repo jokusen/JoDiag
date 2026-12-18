@@ -1,4 +1,5 @@
 """Explicit diagnostic connection dialog. No I/O on opening."""
+import asyncio
 import queue
 import threading
 import tkinter as tk
@@ -8,6 +9,8 @@ import json
 from .live import list_ports, READS, replay_recording
 from .live_run import BAUDS, adapter_check, capture
 from .obd_replay import PIDS
+from .network import tcp_probe,ble_probe,ble_settings
+from .tcp_transport import TcpTransport,validate_endpoint
 
 class ConnectDialog:
     def __init__(self, parent, on_recording):
@@ -26,14 +29,26 @@ class ConnectDialog:
         f.pack(fill="both", expand=True)
         ttk.Label(f, text="Keine automatische Verbindung. Hardware noch nicht freigegeben.",
                   wraplength=560).pack(anchor="w")
+        modes=ttk.Frame(f);modes.pack(fill="x",pady=4)
+        ttk.Label(modes,text="Verbindung").pack(side="left")
+        self.mode=ttk.Combobox(modes,values=("Serial","WLAN/TCP","BLE"),state="readonly",width=15)
+        self.mode.set("Serial");self.mode.pack(side="left",padx=5)
+        self.mode.bind("<<ComboboxSelected>>",self.update_mode)
         line = ttk.Frame(f); line.pack(fill="x", pady=6)
-        self.port = ttk.Combobox(line, width=30)
+        self.port_label=ttk.Label(line,text="Port");self.port_label.pack(side="left")
+        self.port = ttk.Combobox(line, width=24)
         self.port.pack(side="left")
         self.refresh = ttk.Button(line, text="Ports suchen", command=self.scan)
         self.refresh.pack(side="left", padx=4)
         self.baud = ttk.Combobox(line, values=BAUDS, state="readonly", width=10)
         self.baud.set("115200")
         self.baud.pack(side="left")
+        self.network_fields=ttk.Frame(f)
+        self.tcp_port=ttk.Entry(self.network_fields,width=10)
+        self.tx=ttk.Entry(self.network_fields,width=38)
+        self.rx=ttk.Entry(self.network_fields,width=38)
+        self.response=tk.BooleanVar(value=True)
+        self.network_widgets=[]
         self.check = ttk.Button(f, text="Adapter prüfen (ohne Fahrzeugabfragen)", command=self.probe)
         self.check.pack(fill="x", pady=4)
         ttk.Separator(f).pack(fill="x", pady=8)
@@ -49,9 +64,12 @@ class ConnectDialog:
             self.pids[c] = var
             self.controls.append(button)
         self.dtc = tk.BooleanVar(value=False)
-        dtc_button = ttk.Checkbutton(f,text="Gespeicherte Fehlercodes einmal lesen (nur Einzelrahmen)",variable=self.dtc)
+        dtc_button = ttk.Checkbutton(f,text="Gespeicherte Fehlercodes einmal lesen",variable=self.dtc)
         dtc_button.pack(anchor="w")
         self.controls.append(dtc_button)
+        self.multiframe=tk.BooleanVar(value=False)
+        multi=ttk.Checkbutton(f,text="Experimentell: mehrteilige Fehlercodeantworten (Flow Control)",variable=self.multiframe)
+        multi.pack(anchor="w");self.controls.append(multi)
         line = ttk.Frame(f); line.pack(fill="x", pady=4)
         ttk.Label(line, text="Messrunden (1–20)").pack(side="left")
         self.samples = ttk.Spinbox(line, from_=1, to=20, width=5)
@@ -69,6 +87,30 @@ class ConnectDialog:
                                       state="disabled")
         self.view_button.pack(fill="x", pady=4)
         self.poll_id = self.window.after(100, self.poll)
+
+    def update_mode(self,event=None):
+        mode=self.mode.get()
+        self.port.set("");self.port.configure(values=[])
+        self.port_label.configure(text={"Serial":"Port","WLAN/TCP":"IPv4","BLE":"MAC"}[mode])
+        self.refresh.configure(state="normal" if mode=="Serial" else "disabled")
+        self.baud.configure(state="readonly" if mode=="Serial" else "disabled")
+        self.run_button.configure(state="disabled" if mode=="BLE" else "normal")
+        for w in self.network_fields.winfo_children():
+            if w in (self.tcp_port,self.tx,self.rx):w.pack_forget();w.grid_forget()
+            else:w.destroy()
+        self.network_fields.pack_forget();self.network_widgets=[]
+        if mode=="WLAN/TCP":
+            self.network_fields.pack(fill="x",before=self.check)
+            ttk.Label(self.network_fields,text="TCP-Port").pack(side="left")
+            self.tcp_port.pack(side="left");self.network_widgets=[self.tcp_port]
+        elif mode=="BLE":
+            self.network_fields.pack(fill="x",before=self.check)
+            ttk.Label(self.network_fields,text="TX UUID").grid(row=0,column=0)
+            self.tx.grid(row=0,column=1)
+            ttk.Label(self.network_fields,text="RX UUID").grid(row=1,column=0)
+            self.rx.grid(row=1,column=1)
+            b=ttk.Checkbutton(self.network_fields,text="GATT write with response",variable=self.response)
+            b.grid(row=2,column=1,sticky="w");self.network_widgets=[self.tx,self.rx,b]
 
     def append(self, value):
         self.output.configure(state="normal")
@@ -96,6 +138,8 @@ class ConnectDialog:
         if self.worker is not None:
             return
         self.stop_event.clear()
+        self.mode.configure(state="disabled")
+        for w in self.network_widgets:w.configure(state="disabled")
         self.stoppable = stoppable
         for widget in self.controls:
             widget.configure(state="disabled")
@@ -114,24 +158,37 @@ class ConnectDialog:
 
     def probe(self):
         try:
-            port, baud = self.settings()
+            mode=self.mode.get()
+            if mode=="Serial":
+                port,baud=self.settings();action=lambda:adapter_check(port,baud)
+            elif mode=="WLAN/TCP":
+                host,port=validate_endpoint(self.port.get().strip(),int(self.tcp_port.get()));action=lambda:tcp_probe(host,port)
+            elif mode=="BLE":
+                addr,tx,rx=ble_settings(self.port.get().strip(),self.tx.get().strip(),self.rx.get().strip());response=self.response.get()
+                action=lambda:asyncio.run(ble_probe(addr,tx,rx,response=response))
+            else:raise ValueError("Unbekannte Verbindung")
             if not messagebox.askyesno("Adaptertest", "Nur einen exklusiv verfügbaren ELM-kompatiblen Adapter prüfen? Andere Diagnoseprogramme schließen.", parent=self.window):
                 return
-            self.start(lambda: adapter_check(port, baud), False)
+            self.start(action, False)
         except Exception as exc:
             self.status.set(str(exc))
 
     def run_capture(self):
         try:
-            port, baud = self.settings()
+            mode=self.mode.get()
+            if mode=="Serial":port,baud=self.settings();extra={}
+            elif mode=="WLAN/TCP":port,baud=validate_endpoint(self.port.get().strip(),int(self.tcp_port.get()));extra={"factory":TcpTransport}
+            else:raise ValueError("BLE unterstützt nur Adapterprüfung")
             samples = int(self.samples.get())
             if not 1 <= samples <= 20:
                 raise ValueError("Messrunden: 1–20")
             commands = tuple(c for c, v in self.pids.items() if v.get())
             read_dtc = self.dtc.get()
+            multiframe=self.multiframe.get()
+            if multiframe and not read_dtc:raise ValueError("Mehrteilige Antworten erfordern Fehlercodeabfrage")
             if not messagebox.askyesno("Experimentelle Fahrzeugabfrage",
                 "Nur bei sicher abgestelltem Fahrzeug und bestätigtem ISO 15765-4 (11 Bit, 500 kbit/s). "
-                "Adapter zuvor prüfen, andere Diagnoseprogramme schließen. Adaptereinstellungen werden geändert. "
+                "Adapter zuvor prüfen, andere Diagnoseprogramme schließen. Adaptereinstellungen werden geändert. Bei Mehrrahmen sendet der Adapter Flow-Control-Frames. "
                 "Keine Codierung oder Löschfunktion. Wirklich starten?", parent=self.window):
                 return
             path = filedialog.asksaveasfilename(parent=self.window, defaultextension=".jsonl",
@@ -142,7 +199,7 @@ class ConnectDialog:
             if p.exists():
                 raise ValueError("Neue Datei auswählen; vorhandene Logs werden nicht überschrieben")
             self.log_path = p
-            self.start(lambda: capture(port, baud, p, commands, samples, confirmed=True, read_dtc=read_dtc,
+            self.start(lambda: capture(port, baud, p, commands, samples, confirmed=True, read_dtc=read_dtc, multiframe=multiframe, **extra,
                        cancelled=self.stop_event.is_set, notify=lambda r:self.events.put(("row", r))), True)
         except Exception as exc:
             self.status.set(str(exc))
@@ -172,7 +229,12 @@ class ConnectDialog:
             for widget in self.controls:
                 widget.configure(state="normal")
             self.port.configure(state="normal")
-            self.baud.configure(state="readonly")
+            mode=self.mode.get()
+            self.mode.configure(state="readonly")
+            self.baud.configure(state="readonly" if mode=="Serial" else "disabled")
+            self.refresh.configure(state="normal" if mode=="Serial" else "disabled")
+            self.run_button.configure(state="disabled" if mode=="BLE" else "normal")
+            for w in self.network_widgets:w.configure(state="normal")
             self.stop_button.configure(state="disabled")
             if self.log_path and self.log_path.is_file():
                 self.view_button.configure(state="normal")

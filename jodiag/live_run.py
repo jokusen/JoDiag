@@ -19,11 +19,13 @@ def adapter_check(port, baud, *, factory=open_serial):
         return probe(transport)
 
 def capture(port, baud, path, commands=(), samples=1, *,
-            confirmed=False, read_dtc=False, cancelled=lambda: False, notify=lambda row: None,
+            confirmed=False, read_dtc=False, multiframe=False, cancelled=lambda: False, notify=lambda row: None,
             factory=open_serial, delay=time.sleep):
     """No automatic scan or retry. A stopped capture never starts a new request."""
     if confirmed is not True:
         raise ValueError("Explicit stationary-vehicle confirmation required")
+    if type(multiframe) is not bool or multiframe and not read_dtc:
+        raise ValueError("Multiframe requires explicit stored-code read")
     if type(read_dtc) is not bool:
         raise ValueError("Invalid DTC option")
     if type(samples) is not int or not 1 <= samples <= 20:
@@ -44,7 +46,7 @@ def capture(port, baud, path, commands=(), samples=1, *,
         if cancelled():
             return "cancelled"
         with factory(port, baud) as transport:
-            session = Session(transport)
+            session = Session(transport,multiframe=multiframe)
             if not session.start(cancelled) or cancelled():
                 return "cancelled"
             first = session.read("0100", record)

@@ -97,3 +97,47 @@ class RunnerTests(unittest.TestCase):
         with self.assertRaises(ValueError):self.run_capture(read_dtc=True)
         self.assertNotIn(b"010C\r",self.t.writes)
         self.assertEqual(replay_recording(self.path)[-1]["records"][0]["status"],"error")
+
+    def test_multiframe_dtc_opt_in(self):
+        self.t.responses["ATCFC1"]=b"OK\r>"
+        self.t.responses["03"]=b"7E8 10 08 43 03 01 33 03 00\r7E9 02 43 00\r7E8 21 05 62\r>"
+        self.assertEqual(self.run_capture(read_dtc=True,multiframe=True),"ok")
+        rows=replay_recording(self.path)
+        self.assertTrue(rows[1]["multiframe"])
+        self.assertEqual({r["ecu"]:r["codes"] for r in rows[1]["records"]},
+                         {"7E8":["P0133","P0300","P0562"],"7E9":[]})
+        self.assertEqual(self.t.writes[-4:],[b"ATCFC1\r",b"03\r",b"ATCFC0\r",b"010C\r"])
+
+    def test_multiframe_incomplete_stops(self):
+        self.t.responses["ATCFC1"]=b"OK\r>"
+        self.t.responses["03"]=b"7E8 10 08 43 03 01 33 03 00\r>"
+        with self.assertRaises(ValueError):self.run_capture(read_dtc=True,multiframe=True)
+        self.assertNotIn(b"010C\r",self.t.writes)
+        self.assertEqual(replay_recording(self.path)[-1]["records"][0]["status"],"error")
+        self.assertTrue(self.t.closed)
+
+    def test_multiframe_requires_dtc(self):
+        with self.assertRaises(ValueError):self.run_capture(multiframe=True)
+        self.assertEqual(self.t.writes,[])
+        self.assertFalse(self.path.exists())
+
+    def test_multiframe_rejected_adapter_stops(self):
+        self.t.responses["ATCFC1"]=b"?\r>"
+        with self.assertRaises(OSError):self.run_capture(read_dtc=True,multiframe=True)
+        self.assertNotIn(b"03\r",self.t.writes)
+        self.assertNotIn(b"010C\r",self.t.writes)
+
+    def test_multiframe_reset_failure_stops(self):
+        self.t.responses["ATCFC1"]=b"OK\r>"
+        self.t.responses["03"]=b"7E8 02 43 00\r>"
+        original=self.t.write
+        def write(data):
+            if data==b"ATCFC0\r" and b"03\r" in self.t.writes:
+                self.t.responses["ATCFC0"]=b"?\r>"
+            return original(data)
+        self.t.write=write
+        with self.assertRaises(OSError):self.run_capture(read_dtc=True,multiframe=True)
+        self.assertNotIn(b"010C\r",self.t.writes)
+        row=replay_recording(self.path)[-1]
+        self.assertEqual(row["records"][0]["status"],"error")
+        self.assertIn("43 00",row["raw"])

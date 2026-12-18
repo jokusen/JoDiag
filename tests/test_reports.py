@@ -60,3 +60,10 @@ class ReportsTests(unittest.TestCase):
     def test_chart_rejects_excess_channels(self):
         a=Series("a","V","s",((0,1),))
         with self.assertRaises(ValueError):layout([a]*5)
+
+    def test_multiframe_reject_bad_sequence_and_duplicate_ecu(self):
+        for raw in ("7E8 10 08 43 03 01 33 03 00\n7E8 22 05 62",
+                    "7E8 10 08 43 03 01 33 03 00\n7E8 21 05 62\n7E8 02 43 00"):
+            with self.assertRaises(ValueError):parse_reply("03",raw,multiframe=True)
+        with self.assertRaises(ValueError):
+            parse_reply("010C","7E8 10 08 41 0C 00 00 00 00",multiframe=True)
