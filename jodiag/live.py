@@ -1,0 +1,153 @@
+"""Experimental, explicit ELM classic CAN Mode 01 reads; no ECU write services."""
+import argparse
+import json
+import re
+import time
+from pathlib import Path
+
+from .elm_probe import _exchange
+from .can_replay import decode
+from .obd_replay import PIDS
+
+# Fixed 11-bit ISO 15765-4, 500 kbit/s; no automatic protocol scan.
+# Adapter settings are session setup, not vehicle coding. Memory disabled.
+SETUP = ("ATD", "ATE0", "ATL0", "ATS1", "ATH1", "ATD0", "ATM0",
+         "ATTP6", "ATCAF1", "ATCFC0", "ATSH7DF", "ATR1")
+READS = frozenset(f"01{p:02X}" for p in (0, 1, *PIDS) if p <= 0x20)
+STATUS = {"NO DATA", "UNABLE TO CONNECT", "STOPPED", "BUS ERROR", "CAN ERROR",
+          "ERROR", "?", "BUFFER FULL", "BUS INIT: ERROR"}
+
+def parse_reply(command, reply):
+    if command not in READS:
+        raise ValueError("Request not permitted")
+    frames = []
+    for line in reply.splitlines():
+        line = line.strip().upper()
+        if line == "SEARCHING...":
+            continue
+        if line in STATUS:
+            if frames or len(reply.splitlines()) != 1:
+                raise ValueError("Mixed adapter status and response")
+            return {"status": line, "frames": [], "records": []}
+        if not re.fullmatch(r"7E[89A-F] (?:[0-9A-F]{2} ){0,7}[0-9A-F]{2}", line):
+            raise ValueError("Unexpected CAN response format or identifier")
+        ident, data = line.split(" ", 1)
+        if int(data[:2], 16) >> 4:
+            raise ValueError("Only single-frame live responses are supported")
+        frames.append({"id": ident, "data": data})
+    if not frames:
+        raise ValueError("Empty CAN response")
+    if len({f["id"] for f in frames}) != len(frames):
+        raise ValueError("Repeated ECU response")
+    records = decode(command, frames)
+    status = "ok" if any(r["status"] == "ok" for r in records) else "negative_response"
+    return {"status": status, "frames": frames, "records": records}
+
+class Session:
+    def __init__(self, transport):
+        self.transport = transport
+        self.ready = False
+        self.supported = set()
+        self.started = False
+
+    def start(self):
+        if self.started:
+            raise RuntimeError("Use a new session")
+        self.started = True
+        for command in SETUP:
+            if _exchange(self.transport, command) != "OK":
+                raise OSError("Adapter rejected " + command)
+        self.ready = True
+
+    def read(self, command, record=lambda row: None):
+        if not self.ready:
+            raise RuntimeError("Session not ready")
+        if command not in READS or (command != "0100" and command not in self.supported):
+            raise ValueError("Request not allowed or PID not advertised")
+        row = {"command": command, "time_unix_s": time.time()}
+        try:
+            row["raw"] = _exchange(self.transport, command)
+            row.update(parse_reply(command, row["raw"]))
+            if command == "0100":
+                self.supported = {"01" + pid for r in row["records"]
+                                  for pid in r.get("supported", [])} & READS
+            if row["status"] != "ok":
+                self.ready = False
+        except Exception as exc:
+            self.ready = False
+            row.update(status="error", error=str(exc))
+            record(row)
+            raise
+        record(row)
+        return row
+
+def list_ports():
+    from serial.tools import list_ports as serial_ports
+    return [{"port": p.device, "description": p.description}
+            for p in sorted(serial_ports.comports())]
+
+def replay_recording(path):
+    p = Path(path)
+    if p.stat().st_size > 16 * 1024 * 1024:
+        raise ValueError("Recording too large")
+    result = []
+    with p.open(encoding="utf-8") as stream:
+        for i, line in enumerate(stream):
+            if i >= 10000:
+                raise ValueError("Too many transactions")
+            row = json.loads(line)
+            command = row["command"]
+            if command not in READS:
+                raise ValueError("Unsupported recording command")
+            if row["status"] in {"ok", "negative_response"}:
+                parsed = parse_reply(command, row["raw"])
+                if parsed["status"] != row["status"]:
+                    raise ValueError("Recording status mismatch")
+                result.append({"command": command, "records": parsed["records"]})
+            else:
+                result.append({"command": command, "records": [{"status": row["status"]}]})
+    return result
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__)
+    sub = p.add_subparsers(dest="action", required=True)
+    sub.add_parser("ports", help="List serial ports without opening them")
+    run = sub.add_parser("read")
+    run.add_argument("--port", required=True)
+    run.add_argument("--baud", type=int, choices=(38400, 115200, 500000), default=115200)
+    run.add_argument("--pid", choices=sorted(READS - {"0100"}), action="append", default=[])
+    run.add_argument("--samples", type=int, choices=range(1, 21), default=1)
+    run.add_argument("--log", type=Path, required=True, help="New local JSONL file")
+    run.add_argument("--confirm-stationary-read", action="store_true")
+    a = p.parse_args()
+    if a.action == "ports":
+        print(json.dumps(list_ports(), indent=2))
+        return
+    if not a.confirm_stationary_read:
+        p.error("Explicit stationary-vehicle confirmation required")
+    if a.log.suffix.lower() != ".jsonl":
+        p.error("Use a .jsonl recording file")
+    import serial
+    with a.log.open("x", encoding="utf-8") as log:
+        def record(row):
+            log.write(json.dumps(row, ensure_ascii=False) + "\n")
+            log.flush()
+            print(json.dumps(row, ensure_ascii=False))
+        with serial.Serial(a.port, a.baud, timeout=.1, write_timeout=1,
+                           rtscts=False, dsrdtr=False) as transport:
+            session = Session(transport)
+            session.start()
+            first = session.read("0100", record)
+            if first["status"] != "ok":
+                return 1
+            if not set(a.pid) <= session.supported:
+                p.error("Selected PID not advertised by responding ECUs")
+            for _ in range(a.samples):
+                for command in dict.fromkeys(a.pid):
+                    time.sleep(.5)
+                    if session.read(command, record)["status"] != "ok":
+                        return 1
+    return 0
+
+if __name__ == "__main__":
+    raise SystemExit(main())

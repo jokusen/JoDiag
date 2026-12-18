@@ -1,6 +1,6 @@
 # JoDiag
 
-Open-source offline vehicle diagnostic utilities, starting with Renault DDT index comparison and a presentation-only translation library. No vehicle communication or write operations in this release.
+Open-source vehicle diagnostic utilities, including Renault DDT index comparison, offline replay and an experimental, explicitly enabled read-only CAN OBD CLI. No ECU coding or write operations are implemented. Hardware qualification is pending.
 
 ## Local development
 
@@ -59,8 +59,7 @@ KWP frames with headers and checksums, for example:
 The example decodes coolant temperature to 17 °C. Only a small set of SAE
 J1979 Mode 01 readouts and Mode 03 stored DTCs is supported. Positive and
 negative responses are distinguished, and source addresses are retained.
-Malformed frames, wrong PIDs and checksum failures are rejected. CAN and
-other frame formats are not yet supported; no adapter is opened.
+Malformed frames, wrong PIDs and checksum failures are rejected. This importer is KWP-only; the separate CAN importer is described below. No adapter is opened.
 
 The "ECU-Liste vergleichen" feature takes a local JSON list of arrays
 `[group, diagVersion, supplier, software, version]` and checks all selected
@@ -132,3 +131,50 @@ vehicle session, transmit OBD requests, switch baud rates on the adapter,
 or change its configuration. The returned voltage is adapter-reported.
 The probe has been tested with a simulated serial transport; actual hardware
 qualification is pending. No automatic adapter detection or ECU coding.
+
+## Experimental live CAN (hardware not qualified)
+
+The CLI is deliberately separate from the offline GUI. Only explicitly selected
+serial ports are opened. The first hardware check is still the adapter-only
+probe above. Port listing requires pyserial; it does not open ports.
+
+Windows: with Python 3.11+ (including the Python launcher and Tk), run from
+the JoDiag checkout in PowerShell, subject to your normal script policy:
+
+```powershell
+.\scripts\install-windows.ps1
+.\scripts\start-windows.ps1
+.\.venv\Scripts\python.exe -m jodiag.live ports
+```
+
+The installer creates a local virtual environment, installs the pinned
+serial dependency, runs unit tests and checks Tk. It is not a packaged EXE.
+Linux: use a local virtual environment and
+`python -m pip install -r requirements-live.txt`.
+
+Only after an adapter-only test and confirmation that the vehicle uses
+standard ISO 15765-4 11-bit 500 kbit/s CAN OBD, park securely, close other
+diagnostic applications and use a dedicated adapter. Example, not a confirmed
+vehicle or port:
+
+```powershell
+.\.venv\Scripts\python.exe -m jodiag.live read --port COM12 --baud 115200 --log private\first-test.jsonl --confirm-stationary-read
+```
+
+Create the private folder locally if needed. The command performs one
+Mode 01 PID 00 discovery request. Optional `--pid 010C --samples 5`
+requests five RPM samples only if advertised. The log is created exclusively
+and flushed after each request; raw replies, decoded records, timestamps
+and errors are kept locally. The offline GUI can open the JSONL and chart
+values against request indices. No log is uploaded. Adapter setup changes
+adapter settings, not ECU configuration; disconnect/power-cycle the dedicated
+adapter before using other software. Never use while driving.
+
+Only single-frame standard responses from 7E8–7EF are accepted; multi-frame
+live responses, 29-bit live CAN, KWP live, UDS, DTC clearing, RDKS learning
+and OEM-specific EV/gas data are not supported. No arbitrary commands or
+automatic protocol search. Stop on errors or no data. Simulated tests are
+not proof of compatibility with any adapter or vehicle.
+
+Adapter formatting reference:
+https://quantexlab.eu/en/develop/elm327.html

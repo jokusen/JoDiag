@@ -14,6 +14,7 @@ from .lpg import load_csv,summarize
 from .can_replay import import_log as import_can
 from .telemetry import lpg_series,obd_series
 from .interfaces import profiles
+from .live import replay_recording
 from .chart import Chart
 
 class App:
@@ -41,6 +42,7 @@ class App:
         ttk.Button(fleetbar,text="Autogas-CSV auswerten",command=self.lpg).pack(side="left")
         extra=ttk.Frame(f);extra.pack(fill="x",pady=4)
         ttk.Button(extra,text="CAN-Protokoll importieren",command=self.can).pack(side="left")
+        ttk.Button(extra,text="Live-Aufzeichnung öffnen",command=self.recording).pack(side="left")
         ttk.Button(extra,text="Messwertverlauf",command=self.chart).pack(side="left")
         ttk.Button(extra,text="Schnittstellen",command=lambda:self.show(profiles())).pack(side="left")
         self.listbox=tk.Listbox(f,height=4);self.listbox.pack(fill="x",pady=5)
@@ -88,6 +90,9 @@ class App:
     def can(self):
         p=filedialog.askopenfilename(filetypes=[("CAN JSON","*.json")])
         if p:self.safe(lambda:self.read_obd(p,import_can))
+    def recording(self):
+        p=filedialog.askopenfilename(filetypes=[("JoDiag JSONL","*.jsonl")])
+        if p:self.safe(lambda:self.read_obd(p,replay_recording))
     def show(self,value):
         self.out.configure(state="normal");self.out.delete("1.0","end")
         self.out.insert("end",json.dumps(value,ensure_ascii=False,indent=2));self.out.configure(state="disabled")

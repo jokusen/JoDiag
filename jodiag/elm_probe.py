@@ -11,6 +11,10 @@ MAX_REPLY=4096
 def query(transport,command,*,timeout=3.0,clock=time.monotonic):
     if command not in COMMANDS:
         raise ValueError("Adapter-information command not allowed")
+    return _exchange(transport,command,timeout=timeout,clock=clock)
+
+def _exchange(transport,command,*,timeout=3.0,clock=time.monotonic):
+    """Internal transport primitive; callers must enforce command policy."""
     if not 0<timeout<=10:raise ValueError("Invalid timeout")
     transport.reset_input_buffer()
     payload=(command+"\r").encode("ascii")
