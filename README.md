@@ -134,7 +134,7 @@ qualification is pending. No automatic adapter detection or ECU coding.
 
 ## Experimental live CAN (hardware not qualified)
 
-The CLI is deliberately separate from the offline GUI. Only explicitly selected
+The CLI and the experimental connection dialog share a bounded capture runner. Only explicitly selected
 serial ports are opened. The first hardware check is still the adapter-only
 probe above. Port listing requires pyserial; it does not open ports.
 
@@ -166,7 +166,7 @@ Mode 01 PID 00 discovery request. Optional `--pid 010C --samples 5`
 requests five RPM samples only if advertised. The log is created exclusively
 and flushed after each request; raw replies, decoded records, timestamps
 and errors are kept locally. The offline GUI can open the JSONL and chart
-values against request indices. No log is uploaded. Adapter setup changes
+values against elapsed monotonic time for new recordings; older recordings retain request indices. No log is uploaded. Adapter setup changes
 adapter settings, not ECU configuration; disconnect/power-cycle the dedicated
 adapter before using other software. Never use while driving.
 
@@ -178,3 +178,22 @@ not proof of compatibility with any adapter or vehicle.
 
 Adapter formatting reference:
 https://quantexlab.eu/en/develop/elm327.html
+
+### Connection dialog
+
+The desktop viewer now includes **Verbinden / prüfen**. Opening it does not
+open any adapter. **Ports suchen** lists serial ports; select a verified port
+or enter it manually. **Adapter prüfen** sends only adapter information
+commands. The separate recording action requires explicit confirmation of
+the stationary vehicle and supported CAN protocol, then a new local JSONL
+file. Only advertised, selected Mode 01 PIDs are requested (1–20 rounds).
+Stop prevents further requests once the current bounded exchange has ended;
+it does not interrupt an in-flight serial transaction. The port is closed
+when the worker finishes. The adapter-only check completes before its dialog
+can be closed. An existing recording is never overwritten.
+
+The GUI uses a worker thread for communication, while Tk updates stay on
+the main thread. The recorded elapsed time uses a monotonic clock. Older
+recordings without relative timestamps keep request indices; invalid mixed
+or decreasing relative timestamps are rejected. No hardware qualification
+is implied by the simulated GUI integration test.

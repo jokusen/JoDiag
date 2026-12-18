@@ -1,0 +1,192 @@
+"""Explicit diagnostic connection dialog. No I/O on opening."""
+import queue
+import threading
+import tkinter as tk
+from tkinter import ttk, filedialog, messagebox
+from pathlib import Path
+import json
+from .live import list_ports, READS, replay_recording
+from .live_run import BAUDS, adapter_check, capture
+from .obd_replay import PIDS
+
+class ConnectDialog:
+    def __init__(self, parent, on_recording):
+        self.window = tk.Toplevel(parent)
+        self.window.title("JoDiag – Verbindung (experimentell)")
+        self.on_recording = on_recording
+        self.window.transient(parent)
+        self.window.grab_set()
+        self.window.protocol("WM_DELETE_WINDOW", self.close)
+        self.events = queue.Queue()
+        self.stop_event = threading.Event()
+        self.worker = None
+        self.log_path = None
+        self.ports = []
+        f = ttk.Frame(self.window, padding=12)
+        f.pack(fill="both", expand=True)
+        ttk.Label(f, text="Keine automatische Verbindung. Hardware noch nicht freigegeben.",
+                  wraplength=560).pack(anchor="w")
+        line = ttk.Frame(f); line.pack(fill="x", pady=6)
+        self.port = ttk.Combobox(line, width=30)
+        self.port.pack(side="left")
+        self.refresh = ttk.Button(line, text="Ports suchen", command=self.scan)
+        self.refresh.pack(side="left", padx=4)
+        self.baud = ttk.Combobox(line, values=BAUDS, state="readonly", width=10)
+        self.baud.set("115200")
+        self.baud.pack(side="left")
+        self.check = ttk.Button(f, text="Adapter prüfen (ohne Fahrzeugabfragen)", command=self.probe)
+        self.check.pack(fill="x", pady=4)
+        ttk.Separator(f).pack(fill="x", pady=8)
+        ttk.Label(f, text="CAN 11 Bit / 500 kbit/s – standardisierte OBD-Leseabfragen").pack(anchor="w")
+        self.pids = {}
+        self.controls = [self.refresh, self.check]
+        for c in sorted(READS - {"0100"}):
+            var = tk.BooleanVar(value=False)
+            pid = int(c[2:], 16)
+            label = PIDS[pid][0] if pid in PIDS else "MIL / Fehleranzahl"
+            button = ttk.Checkbutton(f, text=f"{c} – {label}", variable=var)
+            button.pack(anchor="w")
+            self.pids[c] = var
+            self.controls.append(button)
+        line = ttk.Frame(f); line.pack(fill="x", pady=4)
+        ttk.Label(line, text="Messrunden (1–20)").pack(side="left")
+        self.samples = ttk.Spinbox(line, from_=1, to=20, width=5)
+        self.samples.set("1"); self.samples.pack(side="left", padx=6)
+        self.run_button = ttk.Button(line, text="Aufzeichnung starten", command=self.run_capture)
+        self.run_button.pack(side="left")
+        self.stop_button = ttk.Button(line, text="Stopp", command=self.stop, state="disabled")
+        self.stop_button.pack(side="left", padx=4)
+        self.controls += [self.run_button, self.samples]
+        self.status = tk.StringVar(value="Bereit – Port manuell wählen oder suchen")
+        ttk.Label(f, textvariable=self.status, wraplength=560).pack(anchor="w", pady=4)
+        self.output = tk.Text(f, height=10, width=74, state="disabled", wrap="word")
+        self.output.pack(fill="both", expand=True)
+        self.view_button = ttk.Button(f, text="Aufzeichnung in JoDiag öffnen", command=self.view,
+                                      state="disabled")
+        self.view_button.pack(fill="x", pady=4)
+        self.poll_id = self.window.after(100, self.poll)
+
+    def append(self, value):
+        self.output.configure(state="normal")
+        self.output.insert("end", json.dumps(value, ensure_ascii=False) + "\n")
+        self.output.see("end")
+        self.output.configure(state="disabled")
+
+    def scan(self):
+        try:
+            self.ports = list_ports()
+            self.port.configure(values=[p["port"] for p in self.ports])
+            self.append(self.ports)
+            self.status.set(f"{len(self.ports)} serielle Schnittstellen gefunden. Port bewusst wählen.")
+        except Exception as exc:
+            self.status.set(str(exc))
+
+    def settings(self):
+        port = self.port.get().strip()
+        baud = int(self.baud.get())
+        if not port or baud not in BAUDS:
+            raise ValueError("Port und Baudrate auswählen")
+        return port, baud
+
+    def start(self, action, stoppable):
+        if self.worker is not None:
+            return
+        self.stop_event.clear()
+        self.stoppable = stoppable
+        for widget in self.controls:
+            widget.configure(state="disabled")
+        self.port.configure(state="disabled")
+        self.baud.configure(state="disabled")
+        self.view_button.configure(state="disabled")
+        self.stop_button.configure(state="normal" if stoppable else "disabled")
+        self.status.set("Prüfung läuft …")
+        def work():
+            try:
+                self.events.put(("done", action()))
+            except Exception as exc:
+                self.events.put(("error", str(exc)))
+        self.worker = threading.Thread(target=work, daemon=False)
+        self.worker.start()
+
+    def probe(self):
+        try:
+            port, baud = self.settings()
+            if not messagebox.askyesno("Adaptertest", "Nur einen exklusiv verfügbaren ELM-kompatiblen Adapter prüfen? Andere Diagnoseprogramme schließen.", parent=self.window):
+                return
+            self.start(lambda: adapter_check(port, baud), False)
+        except Exception as exc:
+            self.status.set(str(exc))
+
+    def run_capture(self):
+        try:
+            port, baud = self.settings()
+            samples = int(self.samples.get())
+            if not 1 <= samples <= 20:
+                raise ValueError("Messrunden: 1–20")
+            commands = tuple(c for c, v in self.pids.items() if v.get())
+            if not messagebox.askyesno("Experimentelle Fahrzeugabfrage",
+                "Nur bei sicher abgestelltem Fahrzeug und bestätigtem ISO 15765-4 (11 Bit, 500 kbit/s). "
+                "Adapter zuvor prüfen, andere Diagnoseprogramme schließen. Adaptereinstellungen werden geändert. "
+                "Keine Codierung oder Löschfunktion. Wirklich starten?", parent=self.window):
+                return
+            path = filedialog.asksaveasfilename(parent=self.window, defaultextension=".jsonl",
+                     filetypes=[("Private JoDiag-Aufzeichnung", "*.jsonl")])
+            if not path:
+                return
+            p = Path(path)
+            if p.exists():
+                raise ValueError("Neue Datei auswählen; vorhandene Logs werden nicht überschrieben")
+            self.log_path = p
+            self.start(lambda: capture(port, baud, p, commands, samples, confirmed=True,
+                       cancelled=self.stop_event.is_set, notify=lambda r:self.events.put(("row", r))), True)
+        except Exception as exc:
+            self.status.set(str(exc))
+
+    def stop(self):
+        self.stop_event.set()
+        self.stop_button.configure(state="disabled")
+        self.status.set("Stopp angefordert – laufende Abfrage endet zuerst.")
+
+    def poll(self):
+        while True:
+            try:
+                kind, value = self.events.get_nowait()
+            except queue.Empty:
+                break
+            self.append({kind:value})
+            if kind in ("done", "error"):
+                self.status.set("Beendet: " + (str(value) if isinstance(value, str) else "Adapterantwort erhalten"))
+                # The worker may still be unwinding; wait for its actual exit below.
+        if self.worker is not None and not self.worker.is_alive():
+            # A terminal event can arrive just after the queue was drained.
+            if not self.events.empty():
+                self.poll_id = self.window.after(100, self.poll)
+                return
+            self.worker.join()
+            self.worker = None
+            for widget in self.controls:
+                widget.configure(state="normal")
+            self.port.configure(state="normal")
+            self.baud.configure(state="readonly")
+            self.stop_button.configure(state="disabled")
+            if self.log_path and self.log_path.is_file():
+                self.view_button.configure(state="normal")
+        self.poll_id = self.window.after(100, self.poll)
+
+    def view(self):
+        try:
+            rows = replay_recording(self.log_path)
+            if not rows:
+                raise ValueError("Keine abgeschlossenen Messabfragen vorhanden")
+            self.on_recording(rows)
+        except Exception as exc:
+            messagebox.showerror("JoDiag", str(exc), parent=self.window)
+
+    def close(self):
+        if self.worker is not None:
+            if self.stoppable:
+                self.stop()
+            self.status.set("Vorgang läuft noch. Fenster nach Beendigung schließen.")
+        else:
+            self.window.after_cancel(self.poll_id)
+            self.window.destroy()

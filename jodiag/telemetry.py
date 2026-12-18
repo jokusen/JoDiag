@@ -16,6 +16,13 @@ def lpg_series(rows):
 
 def obd_series(transactions):
     channels={}
+    # Use monotonic relative time only when complete and valid; old logs keep indices.
+    times=[tx.get("elapsed_s") for tx in transactions]
+    timed=bool(times) and all(type(t) in (int,float) and math.isfinite(t) and t>=0 for t in times)
+    timed=timed and all(a<=b for a,b in zip(times,times[1:]))
+    if any(t is not None for t in times) and not timed:
+        raise ValueError("Invalid or incomplete elapsed time")
+    axis="Zeit seit Sitzungsbeginn [s]" if timed else "Abfrageindex"
     for i,tx in enumerate(transactions):
         seen=set()
         for row in tx["records"]:
@@ -32,8 +39,8 @@ def obd_series(transactions):
     result=[]
     for (ecu,command,label,unit),points in channels.items():
         values=dict(points)
-        timeline=tuple((i,values.get(i)) for i,tx in enumerate(transactions) if tx["command"]==command)
-        result.append(Series(f"{ecu} / {label}",unit,"Abfrageindex",timeline))
+        timeline=tuple((times[i] if timed else i,values.get(i)) for i,tx in enumerate(transactions) if tx["command"]==command)
+        result.append(Series(f"{ecu} / {label}",unit,axis,timeline))
     return result
 
 def segments(series):

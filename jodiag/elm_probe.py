@@ -51,7 +51,7 @@ def probe(transport):
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--port",required=True)
-    p.add_argument("--baud",type=int,choices=[115200,500000],default=115200)
+    p.add_argument("--baud",type=int,choices=[38400,115200,500000],default=115200)
     a=p.parse_args()
     try:
         import serial

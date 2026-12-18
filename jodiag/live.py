@@ -20,13 +20,13 @@ STATUS = {"NO DATA", "UNABLE TO CONNECT", "STOPPED", "BUS ERROR", "CAN ERROR",
 def parse_reply(command, reply):
     if command not in READS:
         raise ValueError("Request not permitted")
+    lines = [line.strip().upper() for line in reply.splitlines() if line.strip()]
+    if lines and lines[0] == "SEARCHING...":
+        lines.pop(0)
     frames = []
-    for line in reply.splitlines():
-        line = line.strip().upper()
-        if line == "SEARCHING...":
-            continue
+    for line in lines:
         if line in STATUS:
-            if frames or len(reply.splitlines()) != 1:
+            if frames or len(lines) != 1:
                 raise ValueError("Mixed adapter status and response")
             return {"status": line, "frames": [], "records": []}
         if not re.fullmatch(r"7E[89A-F] (?:[0-9A-F]{2} ){0,7}[0-9A-F]{2}", line):
@@ -49,22 +49,27 @@ class Session:
         self.ready = False
         self.supported = set()
         self.started = False
+        self.origin = time.monotonic()
 
-    def start(self):
+    def start(self, cancelled=lambda: False):
         if self.started:
             raise RuntimeError("Use a new session")
         self.started = True
         for command in SETUP:
+            if cancelled():
+                return False
             if _exchange(self.transport, command) != "OK":
                 raise OSError("Adapter rejected " + command)
         self.ready = True
+        return True
 
     def read(self, command, record=lambda row: None):
         if not self.ready:
             raise RuntimeError("Session not ready")
         if command not in READS or (command != "0100" and command not in self.supported):
             raise ValueError("Request not allowed or PID not advertised")
-        row = {"command": command, "time_unix_s": time.time()}
+        row = {"command": command, "time_unix_s": time.time(),
+               "elapsed_s": time.monotonic() - self.origin}
         try:
             row["raw"] = _exchange(self.transport, command)
             row.update(parse_reply(command, row["raw"]))
@@ -78,7 +83,11 @@ class Session:
             row.update(status="error", error=str(exc))
             record(row)
             raise
-        record(row)
+        try:
+            record(row)
+        except Exception:
+            self.ready = False
+            raise
         return row
 
 def list_ports():
@@ -106,6 +115,9 @@ def replay_recording(path):
                 result.append({"command": command, "records": parsed["records"]})
             else:
                 result.append({"command": command, "records": [{"status": row["status"]}]})
+            for key in ("elapsed_s", "time_unix_s"):
+                if key in row:
+                    result[-1][key] = row[key]
     return result
 
 def main():
@@ -127,26 +139,12 @@ def main():
         p.error("Explicit stationary-vehicle confirmation required")
     if a.log.suffix.lower() != ".jsonl":
         p.error("Use a .jsonl recording file")
-    import serial
-    with a.log.open("x", encoding="utf-8") as log:
-        def record(row):
-            log.write(json.dumps(row, ensure_ascii=False) + "\n")
-            log.flush()
-            print(json.dumps(row, ensure_ascii=False))
-        with serial.Serial(a.port, a.baud, timeout=.1, write_timeout=1,
-                           rtscts=False, dsrdtr=False) as transport:
-            session = Session(transport)
-            session.start()
-            first = session.read("0100", record)
-            if first["status"] != "ok":
-                return 1
-            if not set(a.pid) <= session.supported:
-                p.error("Selected PID not advertised by responding ECUs")
-            for _ in range(a.samples):
-                for command in dict.fromkeys(a.pid):
-                    time.sleep(.5)
-                    if session.read(command, record)["status"] != "ok":
-                        return 1
+    from .live_run import capture
+    result = capture(a.port, a.baud, a.log, a.pid, a.samples,
+                     confirmed=True, notify=lambda row: print(json.dumps(row, ensure_ascii=False)))
+    if result != "ok":
+        print("Capture ended: " + result)
+        return 1
     return 0
 
 if __name__ == "__main__":

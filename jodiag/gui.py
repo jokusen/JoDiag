@@ -1,4 +1,4 @@
-"""Small offline JoDiag desktop viewer; no vehicle connection."""
+"""JoDiag desktop viewer with explicit experimental connection dialog."""
 import json
 import tkinter as tk
 from tkinter import ttk,filedialog,messagebox
@@ -16,18 +16,19 @@ from .telemetry import lpg_series,obd_series
 from .interfaces import profiles
 from .live import replay_recording
 from .chart import Chart
+from .connect_gui import ConnectDialog
 
 class App:
     def __init__(self,root):
         self.root=root
-        root.title("JoDiag – Offline-Diagnose")
+        root.title("JoDiag – Diagnose")
         root.geometry("1000x640")
         self.paths=[]
         self.series=[]
         self.vehicles=[]
         f=ttk.Frame(root,padding=12); f.pack(fill="both",expand=True)
         ttk.Label(f,text="JoDiag | Datenbank & Messwerte",font=("TkDefaultFont",16,"bold")).pack(anchor="w")
-        ttk.Label(f,text="Nur lokale Auswertung – keine Fahrzeugverbindung oder Codierung").pack(anchor="w",pady=6)
+        ttk.Label(f,text="Lokale Auswertung | Experimentelle Leseverbindung separat | Keine Codierung").pack(anchor="w",pady=6)
         row=ttk.Frame(f);row.pack(fill="x")
         ttk.Button(row,text="Datenbank hinzufügen",command=self.add).pack(side="left")
         ttk.Button(row,text="Übersetzungsabdeckung",command=self.audit).pack(side="left")
@@ -44,6 +45,7 @@ class App:
         ttk.Button(extra,text="CAN-Protokoll importieren",command=self.can).pack(side="left")
         ttk.Button(extra,text="Live-Aufzeichnung öffnen",command=self.recording).pack(side="left")
         ttk.Button(extra,text="Messwertverlauf",command=self.chart).pack(side="left")
+        ttk.Button(extra,text="Verbinden / prüfen",command=self.connect).pack(side="left")
         ttk.Button(extra,text="Schnittstellen",command=lambda:self.show(profiles())).pack(side="left")
         self.listbox=tk.Listbox(f,height=4);self.listbox.pack(fill="x",pady=5)
         row=ttk.Frame(f);row.pack(fill="x")
@@ -90,6 +92,11 @@ class App:
     def can(self):
         p=filedialog.askopenfilename(filetypes=[("CAN JSON","*.json")])
         if p:self.safe(lambda:self.read_obd(p,import_can))
+    def connect(self):
+        ConnectDialog(self.root,self.accept_recording)
+    def accept_recording(self,rows):
+        self.series=obd_series(rows)
+        self.show(rows)
     def recording(self):
         p=filedialog.askopenfilename(filetypes=[("JoDiag JSONL","*.jsonl")])
         if p:self.safe(lambda:self.read_obd(p,replay_recording))
