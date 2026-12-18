@@ -7,6 +7,8 @@ from .catalog import inspect,coverage
 from .database import load,compare
 from .ddt_preview import german
 from .rdks import sample
+from .obd_replay import import_log
+from .identify import report
 
 class App:
     def __init__(self,root):
@@ -21,6 +23,8 @@ class App:
         ttk.Button(row,text="Datenbank hinzufügen",command=self.add).pack(side="left")
         ttk.Button(row,text="Übersetzungsabdeckung",command=self.audit).pack(side="left")
         ttk.Button(row,text="RDKS-JSON importieren",command=self.rdks).pack(side="left")
+        ttk.Button(row,text="OBD-Protokoll importieren",command=self.obd).pack(side="left")
+        ttk.Button(row,text="ECU-Liste vergleichen",command=self.batch).pack(side="left")
         self.listbox=tk.Listbox(f,height=4);self.listbox.pack(fill="x",pady=5)
         row=ttk.Frame(f);row.pack(fill="x")
         self.fields={}
@@ -51,6 +55,18 @@ class App:
     def audit(self):
         p=filedialog.askdirectory()
         if p:self.safe(lambda:coverage(p,self.fields["Projekt"].get(),german()))
+    def obd(self):
+        p=filedialog.askopenfilename(filetypes=[("JSON","*.json")])
+        if p:self.safe(lambda:import_log(p))
+    def batch(self):
+        p=filedialog.askopenfilename(filetypes=[("JSON","*.json")])
+        if not p:return
+        def run():
+            q=Path(p)
+            if q.stat().st_size>1024*1024:raise ValueError("ECU-Liste zu groß")
+            obs=json.loads(q.read_text(encoding="utf-8-sig"))
+            return report(self.paths,obs,self.fields["Projekt"].get())
+        self.safe(run)
     def rdks(self):
         p=filedialog.askopenfilename(filetypes=[("JSON","*.json")])
         if not p:return

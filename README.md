@@ -46,3 +46,27 @@ or ECU coding functions are added.
 Run `python -m jodiag.gui` (Tkinter required). The viewer inventories local DDT XML indexes/ZIP archives, reports exact and approximate matches, measures display-translation coverage and imports decoded Renault-0435R JoRDKS JSON samples. It does not assign physical wheel positions, validate RF independently, launch diagnostic sessions or alter vehicle data. All file selection is local. Do not publish manufacturer databases or vehicle reports.
 
 PyRen is an independent optional tool. Its CLIP mode requires a separately lawfully obtained database; no CLIP files are bundled. JoMeasure hardware integration awaits a verified interface specification.
+
+## Recorded OBD responses and batch ECU identification
+
+The offline viewer accepts a local JSON list of recorded ELM ISO14230 short
+KWP frames with headers and checksums, for example:
+
+```json
+[{"command":"0105","response":"83 F1 7A 41 05 39 6D"}]
+```
+
+The example decodes coolant temperature to 17 °C. Only a small set of SAE
+J1979 Mode 01 readouts and Mode 03 stored DTCs is supported. Positive and
+negative responses are distinguished, and source addresses are retained.
+Malformed frames, wrong PIDs and checksum failures are rejected. CAN and
+other frame formats are not yet supported; no adapter is opened.
+
+The "ECU-Liste vergleichen" feature takes a local JSON list of arrays
+`[group, diagVersion, supplier, software, version]` and checks all selected
+XML indexes. Exact matches must also match the selected vehicle project.
+An identifier match is not a write-compatibility guarantee.
+
+The XML parser rejects DTDs in UTF-8 and UTF-16. These offline importers do
+not install definitions, clear DTCs, start diagnostic sessions or alter
+vehicle configuration.

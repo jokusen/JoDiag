@@ -1,15 +1,14 @@
 """Offline inspection of user-supplied DDT indexes and screen coverage."""
 import hashlib
 from pathlib import Path
-import xml.etree.ElementTree as ET
 from collections import Counter
-from .database import load, MAX_INDEX
+from .database import load, MAX_INDEX, parse_xml
 from .translate import key
 
 def inspect(path):
     path=Path(path)
     root=load(path)
-    if root.tag!="ecus":
+    if root.tag.casefold() not in ("ecus","eculist"):
         raise ValueError("Not a DDT ECU index")
     digest=hashlib.sha256()
     with path.open("rb") as f:
@@ -38,7 +37,7 @@ def coverage(directory, project, translator):
         raw=path.read_bytes()
         if b"<!DOCTYPE" in raw.upper() or b"<!ENTITY" in raw.upper():
             raise ValueError("DTD/entity declarations not accepted")
-        for e in ET.fromstring(raw).iter():
+        for e in parse_xml(raw).iter():
             tag=e.tag.rsplit("}",1)[-1]
             if tag=="Screen": screens+=1
             s=e.get("DataName") if tag=="Display" else e.get("Text") if tag=="Label" else None

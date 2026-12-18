@@ -5,6 +5,14 @@ import xml.etree.ElementTree as ET
 FIELDS = ("DiagVersion", "Supplier", "Soft", "Version")
 MAX_INDEX = 64 * 1024 * 1024
 
+class _NoDTD(ET.TreeBuilder):
+    def doctype(self, name, pubid, system):
+        raise ValueError("DTD/entity declarations not accepted")
+
+def parse_xml(raw):
+    # Reject DTDs even in UTF-16 encoded files, not only ASCII byte patterns.
+    return ET.fromstring(raw, parser=ET.XMLParser(target=_NoDTD()))
+
 def load(path):
     path = pathlib.Path(path)
     if zipfile.is_zipfile(path):
@@ -19,7 +27,7 @@ def load(path):
         raw = path.read_bytes()
     if b"<!DOCTYPE" in raw.upper() or b"<!ENTITY" in raw.upper():
         raise ValueError("DTD/entity declarations not accepted")
-    return ET.fromstring(raw)
+    return parse_xml(raw)
 
 def compare(root, group, identifiers, project=None):
     if len(identifiers) != 4 or any(not str(x).strip() for x in identifiers):
