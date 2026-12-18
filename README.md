@@ -90,3 +90,45 @@ The viewer computes descriptive statistics per fuel mode, not calibration
 advice. Vendor-specific communication and log conversion are not yet
 implemented; use the appropriate manufacturer's interface and software.
 No gas ECU writes or calibration functions are provided.
+
+## CAN replay, diagrams and adapter probe
+
+Classic CAN response logs use explicit three-digit (11-bit) or eight-digit
+(29-bit) hexadecimal CAN identifiers and byte strings. Example:
+
+```json
+[{"command":"010C","frames":[{"id":"7E8","data":"04 41 0C 0C 80 00 00 00"}]}]
+```
+
+The example is synthetic and decodes to 800 rpm. The offline importer supports
+ISO-TP normal addressing, single and multi-frame responses with per-CAN-ID
+assembly, 12-bit payload lengths, consecutive-frame sequence checks and
+padding removal. Use only response frames belonging to one recorded request
+per transaction. Flow control, CAN FD, extended/mixed addressing, transmission
+and timing verification are outside this implementation. CAN Mode 03 includes
+a count byte; KWP Mode 03 keeps its separate decoding rules. UDS 0x22 responses
+are retained as raw DID values without guessing OEM-specific scaling.
+
+References:
+- https://docs.kernel.org/networking/iso15765-2.html
+- https://icanhack.nl/knowledge-base/diagnostics/obd-ii/
+
+The GUI displays offline CAN, KWP and normalized LPG data as individual
+unit-bearing curves. LPG uses recorded seconds; OBD without timestamps uses
+request indices. Missing measurements are not replaced by zero. The
+interface registry distinguishes implemented importers from planned hardware
+support.
+
+For a separate adapter-only test, using a local Python with pyserial installed,
+close DDT4all and other serial applications first and verify the actual port.
+For example (Windows, only if the adapter is on COM12):
+
+```sh
+python -m jodiag.elm_probe --port COM12 --baud 115200
+```
+
+Only ATI, STDI, VTVERS and ATRV are issued. The probe does not initialize a
+vehicle session, transmit OBD requests, switch baud rates on the adapter,
+or change its configuration. The returned voltage is adapter-reported.
+The probe has been tested with a simulated serial transport; actual hardware
+qualification is pending. No automatic adapter detection or ECU coding.

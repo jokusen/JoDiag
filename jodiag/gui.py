@@ -11,6 +11,10 @@ from .obd_replay import import_log
 from .identify import report
 from .fleet import load_fleet,describe,default_path
 from .lpg import load_csv,summarize
+from .can_replay import import_log as import_can
+from .telemetry import lpg_series,obd_series
+from .interfaces import profiles
+from .chart import Chart
 
 class App:
     def __init__(self,root):
@@ -18,6 +22,7 @@ class App:
         root.title("JoDiag – Offline-Diagnose")
         root.geometry("1000x640")
         self.paths=[]
+        self.series=[]
         self.vehicles=[]
         f=ttk.Frame(root,padding=12); f.pack(fill="both",expand=True)
         ttk.Label(f,text="JoDiag | Datenbank & Messwerte",font=("TkDefaultFont",16,"bold")).pack(anchor="w")
@@ -34,6 +39,10 @@ class App:
         self.vehicle.pack(side="left",padx=4)
         self.vehicle.bind("<<ComboboxSelected>>",self.select_vehicle)
         ttk.Button(fleetbar,text="Autogas-CSV auswerten",command=self.lpg).pack(side="left")
+        extra=ttk.Frame(f);extra.pack(fill="x",pady=4)
+        ttk.Button(extra,text="CAN-Protokoll importieren",command=self.can).pack(side="left")
+        ttk.Button(extra,text="Messwertverlauf",command=self.chart).pack(side="left")
+        ttk.Button(extra,text="Schnittstellen",command=lambda:self.show(profiles())).pack(side="left")
         self.listbox=tk.Listbox(f,height=4);self.listbox.pack(fill="x",pady=5)
         row=ttk.Frame(f);row.pack(fill="x")
         self.fields={}
@@ -64,7 +73,21 @@ class App:
         self.show(describe(r))
     def lpg(self):
         p=filedialog.askopenfilename(filetypes=[("Normalisierte CSV","*.csv")])
-        if p:self.safe(lambda:summarize(load_csv(p)))
+        if p:
+            def run():
+                rows=load_csv(p);self.series=lpg_series(rows)
+                return summarize(rows)
+            self.safe(run)
+    def chart(self):
+        try:Chart(self.root,self.series)
+        except Exception as e:messagebox.showerror("JoDiag",str(e))
+    def read_obd(self,path,loader):
+        rows=loader(path)
+        self.series=obd_series(rows)
+        return rows
+    def can(self):
+        p=filedialog.askopenfilename(filetypes=[("CAN JSON","*.json")])
+        if p:self.safe(lambda:self.read_obd(p,import_can))
     def show(self,value):
         self.out.configure(state="normal");self.out.delete("1.0","end")
         self.out.insert("end",json.dumps(value,ensure_ascii=False,indent=2));self.out.configure(state="disabled")
@@ -86,7 +109,7 @@ class App:
         if p:self.safe(lambda:coverage(p,self.fields["Projekt"].get(),german()))
     def obd(self):
         p=filedialog.askopenfilename(filetypes=[("JSON","*.json")])
-        if p:self.safe(lambda:import_log(p))
+        if p:self.safe(lambda:self.read_obd(p,import_log))
     def batch(self):
         p=filedialog.askopenfilename(filetypes=[("JSON","*.json")])
         if not p:return
