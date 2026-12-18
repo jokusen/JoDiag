@@ -1,0 +1,12 @@
+{
+  "schema": "jodiag.lpg.mapping.v1",
+  "delimiter": ";",
+  "decimal": ",",
+  "columns": {
+    "time_s": {"column": "Time_ms", "unit": "ms"},
+    "fuel_mode": {"column": "Mode"},
+    "rpm": {"column": "RPM", "unit": "rpm"},
+    "gas_pressure_differential_kpa": {"column": "GasDiff", "unit": "bar differential"}
+  },
+  "fuel_modes": {"B": "petrol", "G": "lpg", "S": "switching"}
+}

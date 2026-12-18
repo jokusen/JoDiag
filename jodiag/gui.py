@@ -6,7 +6,9 @@ from pathlib import Path
 from .catalog import inspect,coverage
 from .database import load,compare
 from .ddt_preview import german
-from .rdks import sample
+from .rdks_archive import load as load_rdks, analyze as analyze_rdks, series as rdks_series
+from .renault import inventory
+from .lpg_mapping import convert, read_mapping
 from .obd_replay import import_log
 from .identify import report
 from .fleet import load_fleet,describe,default_path
@@ -37,7 +39,7 @@ class App:
         row=ttk.Frame(f);row.pack(fill="x")
         ttk.Button(row,text="Datenbank hinzufügen",command=self.add).pack(side="left")
         ttk.Button(row,text="Übersetzungsabdeckung",command=self.audit).pack(side="left")
-        ttk.Button(row,text="RDKS-JSON importieren",command=self.rdks).pack(side="left")
+        ttk.Button(row,text="RDKS-Archiv importieren",command=self.rdks).pack(side="left")
         ttk.Button(row,text="OBD-Protokoll importieren",command=self.obd).pack(side="left")
         ttk.Button(row,text="ECU-Liste vergleichen",command=self.batch).pack(side="left")
         fleetbar=ttk.Frame(f);fleetbar.pack(fill="x",pady=4)
@@ -56,6 +58,9 @@ class App:
         ttk.Button(reports,text="Fehlercodes erklären",command=self.dtc).pack(side="left")
         ttk.Button(reports,text="Diagnosebericht speichern",command=self.save_diagnostic_report).pack(side="left")
         ttk.Button(reports,text="Messwertvergleich",command=self.multi_chart).pack(side="left")
+        specialized=ttk.Frame(f);specialized.pack(fill="x",pady=4)
+        ttk.Button(specialized,text="Renault-Projektübersicht",command=self.renault).pack(side="left")
+        ttk.Button(specialized,text="Autogas-CSV zuordnen",command=self.lpg_mapped).pack(side="left")
         self.listbox=tk.Listbox(f,height=4);self.listbox.pack(fill="x",pady=5)
         row=ttk.Frame(f);row.pack(fill="x")
         self.fields={}
@@ -167,15 +172,29 @@ class App:
             obs=json.loads(q.read_text(encoding="utf-8-sig"))
             return report(self.paths,obs,self.fields["Projekt"].get())
         self.safe(run)
+    def renault(self):
+        self.safe(lambda:inventory(self.paths,self.fields["Projekt"].get()))
+    def lpg_mapped(self):
+        p=filedialog.askopenfilename(filetypes=[("Hersteller-CSV","*.csv")])
+        if not p:return
+        m=filedialog.askopenfilename(filetypes=[("Explizite Zuordnung","*.json")])
+        if not m:return
+        def run():
+            self.obd_data=None;self.obd_source=None;self.series=[]
+            rows=convert(p,read_mapping(m))
+            self.series=lpg_series(rows)
+            return summarize(rows)
+        self.safe(run)
     def rdks(self):
-        p=filedialog.askopenfilename(filetypes=[("JSON","*.json")])
+        p=filedialog.askopenfilename(filetypes=[("RDKS JSON / JSONL","*.json *.jsonl")])
         if not p:return
         def run():
-            q=Path(p)
-            if q.stat().st_size>16*1024*1024:raise ValueError("JSON too large")
-            data=json.loads(q.read_text(encoding="utf-8"))
-            return [sample(x) for x in data] if isinstance(data,list) else sample(data)
+            self.obd_data=None;self.obd_source=None;self.series=[]
+            result,statuses=analyze_rdks(load_rdks(p))
+            self.series=rdks_series(statuses)
+            return result
         self.safe(run)
+
 def main():
     root=tk.Tk();App(root);root.mainloop()
 if __name__=="__main__":main()

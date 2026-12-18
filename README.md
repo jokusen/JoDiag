@@ -225,3 +225,32 @@ not uploaded. LPG reports and automatic JoData backups remain future work.
 **Messwertvergleich** displays up to four selected channels on an aligned
 time or request-index axis. Each panel keeps its own unit and value scale;
 missing observations break curves. No interpolation or resampling.
+
+### Renault, JoRDKS and vendor CSV preparation
+
+**Renault-Projektübersicht** lists definition candidates by ECU group,
+protocol and identifier count for the selected project in local DDT XML/ZIP
+indexes. For example, a locally configured x10 project can be selected;
+this is not proof of which ECUs are installed in a particular Zoe.
+Database SHA-256 fingerprints are included. No database or ECU command
+is copied into this repository.
+
+**RDKS-Archiv importieren** reads collector JSONL events, individual decoded
+JSON records or flightlog JSONL exports. It separates event counts, receiver
+status counters, decoded sensor models and validated numeric Renault-0435R
+samples. Counter plots use archive event indices, not a fabricated sampling
+frequency, and break at observed counter decreases or uptime decreases.
+Receiver counters are not physical tire measurements. No wheel assignment,
+sensor learning, RF decoding validation or ECU access is performed.
+
+**Autogas-CSV zuordnen** takes a local CSV and an explicit JSON mapping.
+See `examples/lpg-mapping.example.json` for a synthetic mapping (not a
+verified vendor format). Source columns, fuel modes, time units, decimal
+separator and pressure reference must be confirmed from the original
+software or documentation. Bar/mbar conversion never changes absolute
+pressure into differential pressure. Missing values remain missing.
+No live CBS/Solaris, BRC, KME or STAG protocol is implemented yet.
+
+Wi-Fi TCP and BLE now have separate planned interface registry entries;
+they are not usable connections yet. The serial ELM path remains the
+only experimental live path. No hardware qualification has occurred.
