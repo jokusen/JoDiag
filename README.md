@@ -251,6 +251,50 @@ software or documentation. Bar/mbar conversion never changes absolute
 pressure into differential pressure. Missing values remain missing.
 No live CBS/Solaris, BRC, KME or STAG protocol is implemented yet.
 
-Wi-Fi TCP and BLE now have separate planned interface registry entries;
-they are not usable connections yet. The serial ELM path remains the
-only experimental live path. No hardware qualification has occurred.
+Wi-Fi TCP and BLE have separate experimental interface registry entries.
+TCP supports the same bounded CAN CLI as serial; BLE only supports an
+adapter-information probe. No hardware qualification has occurred.
+
+### Explicit WLAN/TCP and BLE adapters
+
+The network CLI is separate from the serial GUI:
+
+```sh
+python -m jodiag.network --help
+python -m jodiag.network tcp-probe --help
+python -m jodiag.network tcp-read --help
+python -m jodiag.network ble-probe --help
+```
+
+TCP requires an explicitly verified local IPv4 address and TCP port of an
+ELM-compatible adapter. There is no network scan or automatic discovery.
+The adapter-only probe must be explicitly confirmed; the CAN capture also
+requires the stationary-vehicle/protocol confirmation. All existing
+CAN request allowlists, sample bounds, and exclusive log creation apply.
+Only use a trusted isolated adapter network; this raw TCP transport has
+no encryption or server authentication.
+
+BLE is optional: install `requirements-ble.txt` in the local virtual
+environment if the verified adapter needs it. On Windows/Linux the probe
+requires an explicitly verified BLE MAC address, UART-style TX and RX
+characteristic UUIDs, and the adapter's documented write mode. No generic
+UUID defaults or automatic device selection. Only ATI, STDI, VTVERS and
+ATRV are sent, with bounded notification data and deadlines. No BLE vehicle
+capture or BLE ECU commands are implemented. The backend is tested with
+a fake GATT client, not physical hardware. API reference:
+https://bleak.readthedocs.io/en/stable/api/client.html
+
+### Diagnostic history and collector warnings
+
+**Diagnosehistorie** lists saved local reports for the selected vehicle
+and compares the last two reports when their source types match.
+Only ECUs with unambiguous successful stored-code observations in both
+reports are compared. A code missing from a later observation does not
+prove a repair or a cleared fault. Invalid reports are listed separately.
+No report is modified.
+
+JoRDKS archive summaries now include fixed categories for collector
+timeouts, routing failures, unreachable networks, connection refusal and
+other errors. Raw warning strings and private endpoints are not included
+in the category summary. These warnings describe the collector path,
+not independently verified sensor failures.

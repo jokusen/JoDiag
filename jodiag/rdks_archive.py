@@ -28,10 +28,20 @@ def load(path):
         raise ValueError("Expected bounded RDKS records")
     return rows
 
+def warning_category(error):
+    # Return fixed categories only; never export private addresses or URLs.
+    if not isinstance(error,str):return "unknown"
+    e=error.lower()
+    if "no route to host" in e:return "no_route"
+    if "network is unreachable" in e:return "network_unreachable"
+    if "connection refused" in e:return "connection_refused"
+    if "timed out" in e or "timeouterror" in e:return "timeout"
+    return "other"
+
 def analyze(rows):
     if not isinstance(rows,list) or not 1<=len(rows)<=MAX_ROWS:
         raise ValueError("Expected bounded RDKS records")
-    kinds=Counter(); models=Counter(); sensors={}; statuses=[]; invalid=0
+    kinds=Counter(); warnings=Counter(); models=Counter(); sensors={}; statuses=[]; invalid=0
     for i,r in enumerate(rows):
         if not isinstance(r,dict):raise ValueError("Invalid archive record")
         if "observed_at" in r and "kind" in r:
@@ -41,6 +51,7 @@ def analyze(rows):
             dt=datetime.fromisoformat(r["observed_at"])
             if dt.utcoffset() is None:raise ValueError("Archive timestamp needs timezone")
             kinds[kind]+=1
+            if kind=="collector_warning":warnings[warning_category(d.get("error"))]+=1
             if kind=="status_snapshot":
                 status={"index":i,"timestamp":dt.timestamp()}
                 for key in (*COUNTERS,"uptime_seconds"):
@@ -70,7 +81,7 @@ def analyze(rows):
         if "uptime_seconds" in a and "uptime_seconds" in b and b["uptime_seconds"]<a["uptime_seconds"]:
             resets+=1
     return {"records":len(rows),"event_kinds":dict(kinds),"decoded_models":dict(models),
-            "invalid_decoded_samples":invalid,"sensors":summary,"status_snapshots":len(statuses),
+            "collector_warning_categories":dict(warnings),"invalid_decoded_samples":invalid,"sensors":summary,"status_snapshots":len(statuses),
             "uptime_decreases":resets,
             "note":"Collector events and counters are not tire measurements; no wheel assignment or RF validation."}, statuses
 

@@ -22,6 +22,7 @@ from .connect_gui import ConnectDialog
 from .multi_chart import MultiChart
 from .dtc_info import summarize as summarize_dtc
 from .reports import build as build_report, save as save_report
+from .history import list_reports,read as read_report,compare as compare_reports
 
 class App:
     def __init__(self,root):
@@ -57,6 +58,7 @@ class App:
         reports=ttk.Frame(f);reports.pack(fill="x",pady=4)
         ttk.Button(reports,text="Fehlercodes erklären",command=self.dtc).pack(side="left")
         ttk.Button(reports,text="Diagnosebericht speichern",command=self.save_diagnostic_report).pack(side="left")
+        ttk.Button(reports,text="Diagnosehistorie",command=self.history).pack(side="left")
         ttk.Button(reports,text="Messwertvergleich",command=self.multi_chart).pack(side="left")
         specialized=ttk.Frame(f);specialized.pack(fill="x",pady=4)
         ttk.Button(specialized,text="Renault-Projektübersicht",command=self.renault).pack(side="left")
@@ -121,6 +123,20 @@ class App:
             path=save_report(folder/filename,data)
             self.show({"Privater Diagnosebericht":str(path),"Hinweis":"Nur lokale Speicherung; keine vollständige Fahrzeugdiagnose."})
         except Exception as e:messagebox.showerror("JoDiag",str(e))
+    def history(self):
+        def run():
+            i=self.vehicle.current()
+            if i<0:raise ValueError("Fahrzeug auswählen")
+            ident=self.vehicles[i]["id"]
+            root=default_path().parent/"reports"
+            result=list_reports(root,ident)
+            if len(result["reports"])>=2:
+                newest,older=result["reports"][:2]
+                if newest["source"]==older["source"]:
+                    result["latest_comparison"]=compare_reports(read_report(root/ident/older["file"],ident),read_report(root/ident/newest["file"],ident))
+                else:result["comparison_note"]="Letzte zwei Berichte haben unterschiedliche Quelltypen."
+            return result
+        self.safe(run)
     def read_obd(self,path,loader):
         self.obd_data=None;self.obd_source=None;self.series=[]
         rows=loader(path)

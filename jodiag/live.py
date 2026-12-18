@@ -124,7 +124,7 @@ def replay_recording(path):
                 result.append({"command": command, "records": parsed["records"]})
             else:
                 result.append({"command": command, "records": [{"status": row["status"]}]})
-            for key in ("elapsed_s", "time_unix_s"):
+            for key in ("elapsed_s", "time_unix_s", "raw", "error"):
                 if key in row:
                     result[-1][key] = row[key]
     return result

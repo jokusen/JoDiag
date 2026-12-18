@@ -27,17 +27,23 @@ def _exchange(transport,command,*,timeout=3.0,clock=time.monotonic):
         raw.extend(chunk)
         if len(raw)>MAX_REPLY:raise ValueError("Oversized adapter reply")
         if b">" in raw:
-            body,_,tail=raw.partition(b">")
-            if tail.strip():raise ValueError("Unexpected trailing serial data")
-            text=body.decode("ascii",errors="strict")
-            lines=[s.strip() for s in text.replace("\r","\n").splitlines() if s.strip()]
-            if lines and lines[0].replace(" ","").upper()==command:lines.pop(0)
-            if not lines:raise ValueError("Empty adapter reply")
-            return "\n".join(lines)
+            return parse_body(bytes(raw),command)
     raise TimeoutError("Adapter prompt not received")
 
+def parse_body(raw,command):
+    if len(raw)>MAX_REPLY or b">" not in raw:raise ValueError("Invalid adapter reply")
+    body,_,tail=raw.partition(b">")
+    if tail.strip():raise ValueError("Unexpected trailing serial data")
+    text=body.decode("ascii",errors="strict")
+    lines=[s.strip() for s in text.replace("\r","\n").splitlines() if s.strip()]
+    if lines and lines[0].replace(" ","").upper()==command:lines.pop(0)
+    if not lines:raise ValueError("Empty adapter reply")
+    return "\n".join(lines)
+
 def probe(transport):
-    replies={c:query(transport,c) for c in COMMANDS}
+    return summarize({c:query(transport,c) for c in COMMANDS})
+
+def summarize(replies):
     voltage=None
     raw=replies["ATRV"]
     if re.fullmatch(r"[0-9]{1,2}(?:\.[0-9]+)?V",raw):voltage=float(raw[:-1])
