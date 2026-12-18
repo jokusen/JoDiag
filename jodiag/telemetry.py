@@ -54,3 +54,14 @@ def segments(series):
             run.append((x,y))
     if run:runs.append(tuple(run))
     return runs
+
+def layout(series):
+    if not 1<=len(series)<=4:
+        raise ValueError("Ein bis vier Messkanäle auswählen")
+    if len({s.axis for s in series})!=1:
+        raise ValueError("Unterschiedliche Zeitachsen nicht kombinierbar")
+    runs=[segments(s) for s in series]
+    xs=[x for s in series for x,_ in s.points]
+    if not xs: raise ValueError("Keine Messpunkte")
+    lo,hi=min(xs),max(xs)
+    return (lo, hi if hi>lo else lo+1), runs

@@ -87,3 +87,13 @@ class RunnerTests(unittest.TestCase):
         for times in ((2,1),(1,None),(1,float("nan"))):
             with self.assertRaises(ValueError):
                 obd_series([{"records":[],"elapsed_s":t} for t in times])
+    def test_dtc_opt_in_once(self):
+        self.t.responses["03"]=b"7E8 04 43 01 01 33\r>"
+        self.assertEqual(self.run_capture(samples=3,read_dtc=True),"ok")
+        self.assertEqual(self.t.writes.count(b"03\r"),1)
+        self.assertEqual(replay_recording(self.path)[1]["records"][0]["codes"],["P0133"])
+    def test_multiframe_dtc_preserves_error(self):
+        self.t.responses["03"]=b"7E8 10 08 43 03 01 33 02 00\r>"
+        with self.assertRaises(ValueError):self.run_capture(read_dtc=True)
+        self.assertNotIn(b"010C\r",self.t.writes)
+        self.assertEqual(replay_recording(self.path)[-1]["records"][0]["status"],"error")

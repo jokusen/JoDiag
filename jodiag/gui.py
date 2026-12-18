@@ -17,6 +17,9 @@ from .interfaces import profiles
 from .live import replay_recording
 from .chart import Chart
 from .connect_gui import ConnectDialog
+from .multi_chart import MultiChart
+from .dtc_info import summarize as summarize_dtc
+from .reports import build as build_report, save as save_report
 
 class App:
     def __init__(self,root):
@@ -26,6 +29,8 @@ class App:
         self.paths=[]
         self.series=[]
         self.vehicles=[]
+        self.obd_data=None
+        self.obd_source=None
         f=ttk.Frame(root,padding=12); f.pack(fill="both",expand=True)
         ttk.Label(f,text="JoDiag | Datenbank & Messwerte",font=("TkDefaultFont",16,"bold")).pack(anchor="w")
         ttk.Label(f,text="Lokale Auswertung | Experimentelle Leseverbindung separat | Keine Codierung").pack(anchor="w",pady=6)
@@ -47,6 +52,10 @@ class App:
         ttk.Button(extra,text="Messwertverlauf",command=self.chart).pack(side="left")
         ttk.Button(extra,text="Verbinden / prüfen",command=self.connect).pack(side="left")
         ttk.Button(extra,text="Schnittstellen",command=lambda:self.show(profiles())).pack(side="left")
+        reports=ttk.Frame(f);reports.pack(fill="x",pady=4)
+        ttk.Button(reports,text="Fehlercodes erklären",command=self.dtc).pack(side="left")
+        ttk.Button(reports,text="Diagnosebericht speichern",command=self.save_diagnostic_report).pack(side="left")
+        ttk.Button(reports,text="Messwertvergleich",command=self.multi_chart).pack(side="left")
         self.listbox=tk.Listbox(f,height=4);self.listbox.pack(fill="x",pady=5)
         row=ttk.Frame(f);row.pack(fill="x")
         self.fields={}
@@ -79,15 +88,40 @@ class App:
         p=filedialog.askopenfilename(filetypes=[("Normalisierte CSV","*.csv")])
         if p:
             def run():
+                self.obd_data=None;self.obd_source=None;self.series=[]
                 rows=load_csv(p);self.series=lpg_series(rows)
                 return summarize(rows)
             self.safe(run)
     def chart(self):
         try:Chart(self.root,self.series)
         except Exception as e:messagebox.showerror("JoDiag",str(e))
+    def multi_chart(self):
+        try:MultiChart(self.root,self.series)
+        except Exception as e:messagebox.showerror("JoDiag",str(e))
+    def dtc(self):
+        if self.obd_data is None:
+            messagebox.showinfo("JoDiag","Zuerst OBD-Aufzeichnung laden");return
+        self.show({"Fehlercode-Beobachtungen":summarize_dtc(self.obd_data),"Hinweis":"Keine Abfrage ist nicht gleich fehlerfrei. Nur geladene Daten."})
+    def save_diagnostic_report(self):
+        try:
+            i=self.vehicle.current()
+            if i<0 or not self.obd_data:raise ValueError("Fahrzeug und OBD-Datensatz auswählen")
+            vehicle=self.vehicles[i]
+            if not messagebox.askyesno("Zuordnung bestätigen",f"Geladene OBD-Daten manuell {vehicle['name']} zuordnen? Keine automatische Fahrzeugidentifikation.",parent=self.root):return
+            data=build_report(vehicle,self.obd_data,self.obd_source)
+            folder=default_path().parent/"reports"/vehicle["id"]
+            folder.mkdir(parents=True,exist_ok=True)
+            from datetime import datetime,timezone
+            filename=datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")+".json"
+            path=save_report(folder/filename,data)
+            self.show({"Privater Diagnosebericht":str(path),"Hinweis":"Nur lokale Speicherung; keine vollständige Fahrzeugdiagnose."})
+        except Exception as e:messagebox.showerror("JoDiag",str(e))
     def read_obd(self,path,loader):
+        self.obd_data=None;self.obd_source=None;self.series=[]
         rows=loader(path)
         self.series=obd_series(rows)
+        self.obd_data=rows
+        self.obd_source={import_can:"can_import",import_log:"kwp_import",replay_recording:"live_recording"}[loader]
         return rows
     def can(self):
         p=filedialog.askopenfilename(filetypes=[("CAN JSON","*.json")])
@@ -95,7 +129,9 @@ class App:
     def connect(self):
         ConnectDialog(self.root,self.accept_recording)
     def accept_recording(self,rows):
+        self.obd_data=None;self.obd_source=None;self.series=[]
         self.series=obd_series(rows)
+        self.obd_data=rows;self.obd_source="live_recording"
         self.show(rows)
     def recording(self):
         p=filedialog.askopenfilename(filetypes=[("JoDiag JSONL","*.jsonl")])

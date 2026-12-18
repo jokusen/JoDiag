@@ -48,6 +48,10 @@ class ConnectDialog:
             button.pack(anchor="w")
             self.pids[c] = var
             self.controls.append(button)
+        self.dtc = tk.BooleanVar(value=False)
+        dtc_button = ttk.Checkbutton(f,text="Gespeicherte Fehlercodes einmal lesen (nur Einzelrahmen)",variable=self.dtc)
+        dtc_button.pack(anchor="w")
+        self.controls.append(dtc_button)
         line = ttk.Frame(f); line.pack(fill="x", pady=4)
         ttk.Label(line, text="Messrunden (1–20)").pack(side="left")
         self.samples = ttk.Spinbox(line, from_=1, to=20, width=5)
@@ -124,6 +128,7 @@ class ConnectDialog:
             if not 1 <= samples <= 20:
                 raise ValueError("Messrunden: 1–20")
             commands = tuple(c for c, v in self.pids.items() if v.get())
+            read_dtc = self.dtc.get()
             if not messagebox.askyesno("Experimentelle Fahrzeugabfrage",
                 "Nur bei sicher abgestelltem Fahrzeug und bestätigtem ISO 15765-4 (11 Bit, 500 kbit/s). "
                 "Adapter zuvor prüfen, andere Diagnoseprogramme schließen. Adaptereinstellungen werden geändert. "
@@ -137,7 +142,7 @@ class ConnectDialog:
             if p.exists():
                 raise ValueError("Neue Datei auswählen; vorhandene Logs werden nicht überschrieben")
             self.log_path = p
-            self.start(lambda: capture(port, baud, p, commands, samples, confirmed=True,
+            self.start(lambda: capture(port, baud, p, commands, samples, confirmed=True, read_dtc=read_dtc,
                        cancelled=self.stop_event.is_set, notify=lambda r:self.events.put(("row", r))), True)
         except Exception as exc:
             self.status.set(str(exc))

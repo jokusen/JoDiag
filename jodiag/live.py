@@ -1,4 +1,4 @@
-"""Experimental, explicit ELM classic CAN Mode 01 reads; no ECU write services."""
+"""Experimental ELM classic CAN Mode 01 and one-shot Mode 03 reads; no ECU write services."""
 import argparse
 import json
 import re
@@ -14,11 +14,13 @@ from .obd_replay import PIDS
 SETUP = ("ATD", "ATE0", "ATL0", "ATS1", "ATH1", "ATD0", "ATM0",
          "ATTP6", "ATCAF1", "ATCFC0", "ATSH7DF", "ATR1")
 READS = frozenset(f"01{p:02X}" for p in (0, 1, *PIDS) if p <= 0x20)
+ONE_SHOT = frozenset({"03"})
+ALLOWED = READS | ONE_SHOT
 STATUS = {"NO DATA", "UNABLE TO CONNECT", "STOPPED", "BUS ERROR", "CAN ERROR",
           "ERROR", "?", "BUFFER FULL", "BUS INIT: ERROR"}
 
 def parse_reply(command, reply):
-    if command not in READS:
+    if command not in ALLOWED:
         raise ValueError("Request not permitted")
     lines = [line.strip().upper() for line in reply.splitlines() if line.strip()]
     if lines and lines[0] == "SEARCHING...":
@@ -49,6 +51,8 @@ class Session:
         self.ready = False
         self.supported = set()
         self.started = False
+        self.discovered = False
+        self.dtc_requested = False
         self.origin = time.monotonic()
 
     def start(self, cancelled=lambda: False):
@@ -66,14 +70,19 @@ class Session:
     def read(self, command, record=lambda row: None):
         if not self.ready:
             raise RuntimeError("Session not ready")
-        if command not in READS or (command != "0100" and command not in self.supported):
+        if command not in ALLOWED or (command in READS and command != "0100" and command not in self.supported):
             raise ValueError("Request not allowed or PID not advertised")
+        if command == "03":
+            if not self.discovered or self.dtc_requested:
+                raise ValueError("DTC read requires discovery and is limited to once")
+            self.dtc_requested = True
         row = {"command": command, "time_unix_s": time.time(),
                "elapsed_s": time.monotonic() - self.origin}
         try:
             row["raw"] = _exchange(self.transport, command)
             row.update(parse_reply(command, row["raw"]))
             if command == "0100":
+                self.discovered = row["status"] == "ok"
                 self.supported = {"01" + pid for r in row["records"]
                                   for pid in r.get("supported", [])} & READS
             if row["status"] != "ok":
@@ -106,7 +115,7 @@ def replay_recording(path):
                 raise ValueError("Too many transactions")
             row = json.loads(line)
             command = row["command"]
-            if command not in READS:
+            if command not in ALLOWED:
                 raise ValueError("Unsupported recording command")
             if row["status"] in {"ok", "negative_response"}:
                 parsed = parse_reply(command, row["raw"])
@@ -128,6 +137,7 @@ def main():
     run.add_argument("--port", required=True)
     run.add_argument("--baud", type=int, choices=(38400, 115200, 500000), default=115200)
     run.add_argument("--pid", choices=sorted(READS - {"0100"}), action="append", default=[])
+    run.add_argument("--dtc", action="store_true", help="One stored-code request; single-frame only")
     run.add_argument("--samples", type=int, choices=range(1, 21), default=1)
     run.add_argument("--log", type=Path, required=True, help="New local JSONL file")
     run.add_argument("--confirm-stationary-read", action="store_true")
@@ -141,7 +151,7 @@ def main():
         p.error("Use a .jsonl recording file")
     from .live_run import capture
     result = capture(a.port, a.baud, a.log, a.pid, a.samples,
-                     confirmed=True, notify=lambda row: print(json.dumps(row, ensure_ascii=False)))
+                     confirmed=True, read_dtc=a.dtc, notify=lambda row: print(json.dumps(row, ensure_ascii=False)))
     if result != "ok":
         print("Capture ended: " + result)
         return 1

@@ -186,7 +186,7 @@ open any adapter. **Ports suchen** lists serial ports; select a verified port
 or enter it manually. **Adapter prüfen** sends only adapter information
 commands. The separate recording action requires explicit confirmation of
 the stationary vehicle and supported CAN protocol, then a new local JSONL
-file. Only advertised, selected Mode 01 PIDs are requested (1–20 rounds).
+file. Only advertised, selected Mode 01 PIDs are requested (1–20 rounds), with an optional one-shot Mode 03 request.
 Stop prevents further requests once the current bounded exchange has ended;
 it does not interrupt an in-flight serial transaction. The port is closed
 when the worker finishes. The adapter-only check completes before its dialog
@@ -197,3 +197,31 @@ the main thread. The recorded elapsed time uses a monotonic clock. Older
 recordings without relative timestamps keep request indices; invalid mixed
 or decreasing relative timestamps are rejected. No hardware qualification
 is implied by the simulated GUI integration test.
+
+### DTC reading, private reports and simultaneous charts
+
+The optional CLI flag `--dtc` or the explicit checkbox in the connection
+dialog requests stored generic OBD DTCs (Mode 03) once, after successful
+discovery. Live single-frame responses only: if a multi-frame response
+arrives, the capture stops with an error and records the raw reply. It
+does not send flow control or silently present a partial list as complete.
+Offline multi-frame CAN decoding remains available. No Mode 04 or other
+write service is implemented. A successful empty code list is different
+from no response, a failed request, or an unqueried ECU.
+
+The German glossary is a small independently worded starter set of 12
+standard codes, with general diagnostic checks, not a component failure
+verdict. Unknown codes remain unknown. References for the glossary:
+- https://kuttuning.com/en/dtc-codes
+- https://www.mywerkzeug.de/tabellen/kfz-obd-codes/
+
+**Diagnosebericht speichern** associates the last loaded OBD data with an
+explicitly selected and confirmed local fleet record, then writes a new
+JSON report under ignored `private/reports/<vehicle-id>/`. The report
+contains decoded transactions, DTC observations and per-channel statistics.
+It is not a full scan, does not identify the vehicle automatically and is
+not uploaded. LPG reports and automatic JoData backups remain future work.
+
+**Messwertvergleich** displays up to four selected channels on an aligned
+time or request-index axis. Each panel keeps its own unit and value scale;
+missing observations break curves. No interpolation or resampling.

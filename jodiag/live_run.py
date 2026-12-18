@@ -19,11 +19,13 @@ def adapter_check(port, baud, *, factory=open_serial):
         return probe(transport)
 
 def capture(port, baud, path, commands=(), samples=1, *,
-            confirmed=False, cancelled=lambda: False, notify=lambda row: None,
+            confirmed=False, read_dtc=False, cancelled=lambda: False, notify=lambda row: None,
             factory=open_serial, delay=time.sleep):
     """No automatic scan or retry. A stopped capture never starts a new request."""
     if confirmed is not True:
         raise ValueError("Explicit stationary-vehicle confirmation required")
+    if type(read_dtc) is not bool:
+        raise ValueError("Invalid DTC option")
     if type(samples) is not int or not 1 <= samples <= 20:
         raise ValueError("Samples must be between 1 and 20")
     commands = tuple(dict.fromkeys(commands))
@@ -50,6 +52,12 @@ def capture(port, baud, path, commands=(), samples=1, *,
                 return first["status"]
             if not set(commands) <= session.supported:
                 return "unsupported_pid"
+            if read_dtc:
+                if cancelled(): return "cancelled"
+                delay(.5)
+                if cancelled(): return "cancelled"
+                row=session.read("03",record)
+                if row["status"]!="ok": return row["status"]
             for _ in range(samples):
                 for command in commands:
                     if cancelled():
