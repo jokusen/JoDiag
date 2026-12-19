@@ -6,6 +6,12 @@ from pathlib import Path
 import json
 MAX_LOG=16*1024*1024
 PIDS={
+    0x04:("Berechnete Motorlast","%",1,lambda b:b[0]*100/255),
+    0x06:("Kurzzeit-Gemischkorrektur Bank 1","%",1,lambda b:(b[0]-128)*100/128),
+    0x07:("Langzeit-Gemischkorrektur Bank 1","%",1,lambda b:(b[0]-128)*100/128),
+    0x0E:("Zündwinkel Zylinder 1","° vor OT",1,lambda b:b[0]/2-64),
+    0x14:("O2-Sensorsignal 1","V",2,lambda b:b[0]/200),
+    0x15:("O2-Sensorsignal 2","V",2,lambda b:b[0]/200),
     0x05:("Kühlmitteltemperatur","°C",1,lambda b:b[0]-40),
     0x0B:("Saugrohrdruck absolut","kPa",1,lambda b:b[0]),
     0x0C:("Motordrehzahl","U/min",2,lambda b:int.from_bytes(b,"big")/4),
@@ -14,6 +20,17 @@ PIDS={
     0x11:("Drosselklappenstellung","%",1,lambda b:b[0]*100/255),
     0x42:("Steuergerätespannung","V",2,lambda b:int.from_bytes(b,"big")/1000),
 }
+def numeric_pid(pid,data):
+    label,unit,size,fn=PIDS[pid]
+    if len(data)!=size:raise ValueError("Wrong PID length")
+    row={"label":label,"unit":unit,"value":fn(data)}
+    if pid in (0x14,0x15):
+        # Sensor location is not inferred without an explicit location map.
+        # FF is the SAE sentinel: the sensor is not used in fuel trim.
+        row["sensor_trim_raw"]=data[1]
+        row["sensor_trim_pct"]=None if data[1]==255 else (data[1]-128)*100/128
+    return row
+
 def dtc(a,b):
     return "PCBU"[a>>6]+str((a>>4)&3)+f"{a&15:X}{b:02X}"
 
@@ -54,9 +71,7 @@ def decode(command,response):
                 item.update(label="Unterstützte PIDs 01–20",supported=[f"{i:02X}" for i in range(1,33) if mask&(1<<(32-i))])
             else:item.update(label="Motorkontrollleuchte / DTC-Anzahl",mil=bool(b[0]&128),dtc_count=b[0]&127)
         else:
-            label,unit,size,fn=PIDS[pid]
-            if len(b)!=size:raise ValueError("Ungültige PID-Länge")
-            item.update(label=label,unit=unit,value=fn(b))
+            item.update(numeric_pid(pid,b))
         records.append({**item,"status":"ok"})
     if not records:raise ValueError("Keine auswertbare Antwort")
     return records

@@ -34,6 +34,14 @@ def obd_series(transactions):
             if isinstance(v,bool) or not isinstance(v,(int,float)) or not math.isfinite(v):
                 raise ValueError("Invalid sample")
             channels.setdefault(k,[]).append((i,v))
+            if "sensor_trim_pct" in row:
+                trim=row["sensor_trim_pct"]
+                if trim is not None and (type(trim) not in (int,float) or not math.isfinite(trim)):
+                    raise ValueError("Invalid sensor trim")
+                trim_key=(row["ecu"],tx["command"],row["label"]+" / Gemischkorrektur","%")
+                if trim_key in seen:raise ValueError("Multiple samples of same channel")
+                seen.add(trim_key)
+                channels.setdefault(trim_key,[]).append((i,trim))
     # Only transactions of the same requested PID are relevant. Mark missed
     # responses explicitly rather than drawing a continuous line across them.
     result=[]

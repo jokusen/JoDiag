@@ -19,7 +19,7 @@ def build(vehicle, transactions, source):
         values=[v for _,v in s.points if v is not None]
         stats.append({"channel":s.label,"unit":s.unit,"axis":s.axis,
                       "samples":len(values),"missing":len(s.points)-len(values),
-                      "min":min(values),"max":max(values),"mean":sum(values)/len(values)})
+                      "min":min(values) if values else None,"max":max(values) if values else None,"mean":sum(values)/len(values) if values else None})
     return {"schema":"jodiag.report.v1","created_utc":datetime.now(timezone.utc).isoformat(),
             "software_version":__version__,"vehicle":{"id":vehicle["id"],"name":vehicle["name"]},
             "association":"manually confirmed; not ECU-verified","source":source,

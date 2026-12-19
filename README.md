@@ -531,3 +531,20 @@ Reference: https://www.scandoc.org/en/develop/elm327.html
 Seven added synthetic KWP scenarios exercise both initialization
 selections, faults and cancellation. Total QualityLab: 38 scenarios.
 Real KWP vehicle communication is not yet qualified.
+
+### KWP vehicle milestone and extended motor measurements
+
+Six additional generic PIDs support calculated load, short and long
+fuel trim (bank 1), spark advance and O2 sensor voltage slots 1/2.
+O2-associated fuel trim is displayed separately; FF is unavailable,
+not a measured 99.2%. No physical sensor position is inferred.
+Scaling reference: https://www.csselectronics.com/pages/obd2-pid-table-on-board-diagnostics-j1979
+and https://www.dashlogic.com/docs/technical/obdii_pids .
+New PIDs have synthetic CAN/KWP tests, not yet vehicle validation.
+
+The KWP address candidate matcher uses local DDT XML definitions
+(selected files or explicitly named ZIP entries via Python) and the
+source addresses in a replayed KWP discovery. The project is chosen
+explicitly. Address agreement does not verify ECU identity, software
+revision, session compatibility or permissions. No local DDT data is
+bundled. See docs/HARDWARE_VALIDATION.md for the real FastInit result.

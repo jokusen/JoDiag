@@ -15,7 +15,7 @@ def render(report):
             codes.append((row.get("ecu") or "unbekannt",row["status"],"Keine gespeicherten Codes in dieser Antwort",""))
         else:
             codes.extend((row.get("ecu") or "unbekannt",c["code"],c["meaning"],c.get("check") or "Definition prüfen") for c in row["codes"])
-    stats=[(r["channel"],r["unit"],r["samples"],r["missing"],r["min"],r["max"],round(r["mean"],4)) for r in report["measurements"]]
+    stats=[(r["channel"],r["unit"],r["samples"],r["missing"],r["min"],r["max"],round(r["mean"],4) if r["mean"] is not None else None) for r in report["measurements"]]
     return ('<!doctype html><html lang="de"><head><meta charset="utf-8"><title>JoDiag Diagnosebericht</title>'
             '<style>body{font:14px system-ui,sans-serif;color:#20242a;max-width:900px;margin:32px auto;padding:0 12px}h1{font-size:26px}h2{font-size:18px;margin-top:24px}table{border-collapse:collapse;width:100%;margin:12px 0}th,td{border:1px solid #bbb;padding:7px;text-align:left;overflow-wrap:anywhere}th{background:#e8eef2}tr{break-inside:avoid}thead{display:table-header-group}@page{size:A4;margin:16mm}@media print{body{margin:0;padding:0}}</style></head><body>'
             '<h1>JoDiag | Diagnosebericht</h1><p><strong>Fahrzeug:</strong> '+e(report["vehicle"]["name"])+'<br><strong>Erstellt (UTC):</strong> '+e(report["created_utc"])+'<br><strong>Quelle:</strong> '+e(report["source"])+'</p>'

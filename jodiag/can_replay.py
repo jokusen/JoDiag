@@ -2,7 +2,7 @@
 import json
 import re
 from pathlib import Path
-from .obd_replay import PIDS, dtc
+from .obd_replay import PIDS, dtc, numeric_pid
 
 def reassemble(frames):
     """One bounded recorded transaction, response frames only; no flow-control TX."""
@@ -73,9 +73,7 @@ def decode(command,frames):
                     row.update(supported=[f"{i:02X}" for i in range(1,33) if mask&(1<<(32-i))])
                 else:row.update(mil=bool(v[0]&128),dtc_count=v[0]&127)
             else:
-                label,unit,size,fn=PIDS[pid]
-                if len(v)!=size:raise ValueError("Wrong PID length")
-                row.update(label=label,unit=unit,value=fn(v))
+                row.update(numeric_pid(pid,v))
         output.append({**row,"status":"ok"})
     return output
 

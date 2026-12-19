@@ -23,5 +23,8 @@ def plan(transactions):
         if n:missing.append({"channel":s.label,"missing":n})
     if missing:
         checks.append({"step":"Messwertlücken","evidence":missing,"action":"Aufzeichnung und Kommunikation prüfen; keine fehlenden Werte ergänzen."})
+    if not checks:
+        checks.append({"step":"Begrenzte OBD-Prüfung abgeschlossen","evidence":{"transactions":len(transactions)},
+                       "action":"Keine Auffälligkeit in den ausgewerteten Abfragen. Weitere Steuergeräte und herstellerspezifische Fehler bleiben ungeprüft."})
     return {"scope":"Geladene OBD-Beobachtungen, keine vollständige Diagnose","checks":checks,
             "note":"Vorschläge sind keine Bauteilfreigabe. Keine Lösch-, Codier- oder Stellbefehle."}

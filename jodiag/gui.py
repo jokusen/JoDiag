@@ -23,7 +23,7 @@ from .multi_chart import MultiChart
 from .dtc_info import summarize as summarize_dtc
 from .reports import build as build_report, save as save_report
 from . import ev, measure_import, canze_log, canze_data
-from . import canze_catalog, oem_dtc, quality, test_report, renault_decode
+from . import canze_catalog, oem_dtc, quality, test_report, renault_decode, ddt_address
 from .assistant import plan as diagnosis_plan
 from .print_report import save_html
 from .history import list_reports,read as read_report,compare as compare_reports
@@ -74,7 +74,8 @@ class App:
         db=ttk.Frame(pages["Datenbanken"]);db.pack(fill="x")
         buttons(db,[("Datenbank hinzufügen",self.add),("Übersetzungsabdeckung",self.audit),
             ("ECU-Liste vergleichen",self.batch),("Renault-Projektübersicht",self.renault),
-            ("CanZE-Signalkatalog",self.signal_catalog),("Hersteller-Fehlercode",self.oem_lookup)])
+            ("CanZE-Signalkatalog",self.signal_catalog),("Hersteller-Fehlercode",self.oem_lookup),
+            ("KWP-Adresskandidaten",self.address_candidates)])
         self.listbox=tk.Listbox(pages["Datenbanken"],height=3);self.listbox.pack(fill="x",pady=5)
         row=ttk.Frame(pages["Datenbanken"]);row.pack(fill="x")
         self.fields={}
@@ -127,6 +128,12 @@ class App:
         if not self.obd_data:
             messagebox.showinfo("JoDiag","Zuerst OBD-Aufzeichnung laden");return
         self.safe(lambda:diagnosis_plan(self.obd_data))
+    def address_candidates(self):
+        if not self.obd_data:
+            messagebox.showinfo("JoDiag","Zuerst KWP-Aufzeichnung laden");return
+        paths=filedialog.askopenfilenames(title="Lokale DDT-XML-Definitionen",filetypes=[("DDT XML","*.xml")])
+        if not paths:return
+        self.safe(lambda:ddt_address.match(self.obd_data,[ddt_address.load(p) for p in paths],self.fields["Projekt"].get()))
     def decode_renault(self):
         p=filedialog.askopenfilename(title="CanZE Felddefinition",filetypes=[("CanZE CSV","*.csv")])
         if not p:return

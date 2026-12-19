@@ -34,3 +34,16 @@ Tested release: `62ebf154379ddc3f343665d0b729ac79e55b1bed`.
 - Local pre-existing database comparison suggests KWP2000 FastInit;
   engine ECU candidate differs in software revision. Neither this
   candidate nor actual KWP communication is verified by this test.
+
+## 2026-12-19: successful KWP2000 FastInit on Clio
+
+Tested release: `8e08953258f49f75f9495eaf67c5a49d376b2a55`.
+
+Two stationary sessions (discovery, then bounded baseline) completed
+with adapter protocol close. Both source addresses returned valid
+short KWP frames and checksums. The baseline contained six requests
+and twelve successful responses: discovery, stored generic DTCs,
+MIL/count, coolant temperature, engine speed and vehicle speed.
+Both addresses reported zero stored generic codes, MIL off, coolant
+39 C, 0 rpm and 0 km/h. This does not qualify all ECUs or manufacturer
+DTCs. Raw files remain private. No 5-baud or OEM session was tested.
