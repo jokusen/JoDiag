@@ -1123,3 +1123,29 @@ session-related metadata are retained but not interpreted as
 compatibility or executed. No automatic request generation, adapter
 access or vehicle scan. Original OBDb data remain external under
 CC BY-SA 4.0, credited to https://github.com/OBDb.
+
+### Guided ECU scan preparation and virtual whole-vehicle scan
+
+Diagnose / Steuergerätescan vorbereiten converts an offline ECU address
+comparison into a bounded review queue. Named candidates require exact
+ECU identity and read-definition verification; conflicting or unmapped
+addresses require additional source review. It does not execute requests
+or create a live scan recipe.
+
+Diagnose / Virtueller Gesamtscan exercises the complete diagnostic
+workflow against an isolated in-memory model, with five Clio-like and
+fifteen Zoe-like ECU address pairs. Generic discovery uses the existing
+adapter simulator and production response parsers. Individual synthetic
+sessions exercise VIN checks, ECU revision matching, KWP/ISO-TP payloads,
+DTC decoding and measurement decoding. All identities, fault codes,
+signal selectors and measurement values are synthetic fixtures, never
+OEM-validated definitions or instructions for use on a vehicle.
+
+An isolated ECU failure can yield a partial simulation; conflicting VINs,
+cancellation and unconfirmed session closure prevent vehicle association
+and stop further targeted sessions. Low simulated voltage blocks discovery.
+The results explicitly prohibit live scan authorization and report zero
+hardware requests. A virtual session close is a simulation, not hardware
+qualification. The existing QualityLab now includes eleven additional
+end-to-end scan scenarios. Original private tester recordings and derived
+vehicle-specific review files are not included in this repository.
