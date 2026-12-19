@@ -1020,3 +1020,23 @@ or timestamps, nor independently establish request pairing. It sends
 no requests and does not automatically enroll or identify a vehicle.
 Original data stays private; output omits the VIN. Synthetic tests only
 are included in the repository.
+
+### Experimental Clio ABS VIN alternative
+
+A separate private Clio x65 ABS profile can be prepared from an
+explicit local DDT definition, previously observed four identifiers
+matching exactly one AutoIdent, and the checksum-validated external
+SCN VIN evidence plus its matching history report. The user must
+opt in at recognition time. This profile takes priority over the
+older two-ECU profile, which remains unchanged on disk. A fixed
+KWP FastInit standard discovery with exactly the two enrolled
+generic responders is required before addressing ABS 01, which
+does not participate in emissions discovery. One fresh STD_A read
+must match all four identifiers before the single VIN read.
+The result must match the private reference VIN and its CRC;
+otherwise no automatic identity is established. Source hashes
+are revalidated before opening the targeted session. This is a
+vehicle-specific experimental path, not a general Renault scanner.
+No new write services, retry sequences, actuation or fault clearing.
+The external log confirms a valid ABS VIN frame, but the live JoDiag
+ABS session remains untested. All public test data are synthetic.

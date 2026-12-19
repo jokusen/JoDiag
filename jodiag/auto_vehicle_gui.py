@@ -25,7 +25,7 @@ class AutoDialog:
         self.targets=renault_vin.load()
         self.use_fallback=tk.BooleanVar(value=False)
         if self.targets:
-            self.fallback_button=ttk.Checkbutton(box,text="Renault FIN-Alternative (experimentell, bekannte Steuergeräte)",variable=self.use_fallback)
+            self.fallback_button=ttk.Checkbutton(box,text="Clio ABS-FIN-Alternative (experimentell, lokale Referenz)" if "reference" in self.targets[0] else "Renault FIN-Alternative (experimentell, bekannte Steuergeräte)",variable=self.use_fallback)
             self.fallback_button.pack(anchor="w",pady=(8,0))
         self.status=tk.StringVar(value="Bereit. Keine Fahrzeugabfragen gesendet.")
         ttk.Label(box,textvariable=self.status,wraplength=550).pack(anchor="w",pady=12)

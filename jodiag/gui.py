@@ -647,10 +647,10 @@ class App:
             else:self.fields["Projekt"].delete(0,"end")
             result={**result,"Lokale Zuordnung":match,"Hinweis":"FIN aus Steuergerät; Modell nur aus bestätigter lokaler Zuordnung. Kein vollständiger Steuergerätescan, keine Cloud-Abfrage."}
             identity_rows={r["ecu"]:r for r in result.get("fallback_results",[])}
-            result["Steuergeräteübersicht"]=[{"Adresse":a,"Kommunikation":"Standard-OBD bestätigt",
+            result["Steuergeräteübersicht"]=[{"Adresse":a,"Kommunikation":"Standard-OBD bestätigt" if a in result.get("ecus",[]) else "Gezielte Renault-Antwort bestätigt",
                 "Identifikationskennungen":identity_rows.get(a,{}).get("identifiers"),
                 "FIN-Prüfung":identity_rows.get(a,{}).get("status","nicht separat geprüft"),
-                "Fehlerspeicher":"noch nicht abgefragt"} for a in result.get("ecus",[])]
+                "Fehlerspeicher":"noch nicht abgefragt"} for a in sorted(set(result.get("ecus",[]))|set(identity_rows))]
             self.show(result)
         except Exception as exc:
             self.show(result);messagebox.showerror("FIN-Zuordnung",str(exc),parent=self.root)

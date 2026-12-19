@@ -97,3 +97,45 @@ class VinTests(unittest.TestCase):
             self.assertEqual(r["vins"][0]["ecu"],"6E")
             self.assertEqual(r["vehicle_requests_sent"],6)
             self.assertTrue(all(t.closed for t in transports))
+    def test_abs_reference_scope_and_fresh_identity(self):
+        import json
+        from test_icarsoft_history import SAMPLE,encoded
+        from test_icarsoft_vin_evidence import fixture
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)
+            p=root/"abs.xml"
+            xml=XML.replace('Address="122"','Address="1"').replace("CRC_VIN","VIN_CRC")
+            xml=xml.replace('<Received MinBytes="21">','<Received MinBytes="21"><ReplyBytes>6181</ReplyBytes>')
+            import xml.etree.ElementTree as ET
+            doc=ET.fromstring(xml)
+            target=doc.find("Target");ids=target.find("AutoIdents")
+            if ids is None:ids=ET.SubElement(target,"AutoIdents")
+            for child in list(ids):ids.remove(child)
+            ET.SubElement(ids,"AutoIdent",DiagVersion="4",Supplier="ABC",Soft="0025",Version="7308")
+            p.write_text(ET.tostring(doc,encoding="unicode"))
+            scn=root/"session.bin";scn.write_bytes(fixture())
+            history=root/"history.log";history.write_bytes(encoded(SAMPLE))
+            row=v.prepare_abs(p,None,"x65",["4","ABC","0025","7308"],scn,history)
+            profile=root/"abs.json";profile.write_text(json.dumps({"schema":"jodiag.renault_abs_vin.v1","target":row}))
+            self.assertEqual(v.load_abs(profile),[row])
+            standard={"status":"vin_unavailable","protocol_number":"5","ecus":["7A","6E"],"vehicle_requests_sent":2}
+            replies={**{c:"OK" for c in kwp_live.SETUP+("ATTP5","ATSW00","ATSH8101F1","ATFI","ATPC")},
+                "ATDPN":"5","ATI":"SIM","STDI":"SIM","VTVERS":"SIM","ATRV":"12.4V","2180":frame(identity_lab.payload(),ecu=1),
+                "2181":frame((b"\x61\x81"+VIN.encode()+v.crc(VIN.encode())).hex(),ecu=1)}
+            t=SimTransport(replies)
+            r=v.fallback("SIM",0,standard,[row],confirmed=True,factory=lambda *a:t,delay=lambda _:None)
+            self.assertEqual(r["status"],"vin_read");self.assertTrue(r["reference_vin_matched"])
+            self.assertEqual(r["vehicle_requests_sent"],4)
+            self.assertEqual(r["fallback_results"][0]["ecu"],"01")
+            t=SimTransport(replies)
+            r=v.fallback("SIM",0,{**standard,"ecus":["7A"]},[row],confirmed=True,factory=lambda *a:t,delay=lambda _:None)
+            self.assertEqual(r["fallback_status"],"clio_reference_scope_unconfirmed");self.assertEqual(t.commands,[])
+            t=SimTransport({**replies,"2180":frame(identity_lab.payload().replace("7308","7309"),ecu=1)})
+            r=v.fallback("SIM",0,standard,[row],confirmed=True,factory=lambda *a:t,delay=lambda _:None)
+            self.assertEqual(r["fallback_status"],"identity_changed_or_unavailable");self.assertNotIn("2181",t.commands)
+            other=b"VF1ABCDEF12345679"
+            t=SimTransport({**replies,"2181":frame((b"\x61\x81"+other+v.crc(other)).hex(),ecu=1)})
+            r=v.fallback("SIM",0,standard,[row],confirmed=True,factory=lambda *a:t,delay=lambda _:None)
+            self.assertEqual(r["fallback_status"],"reference_vin_conflict");self.assertIsNone(r["vin"])
+            scn.write_bytes(scn.read_bytes()+b"\x00")
+            with self.assertRaises(ValueError):v.load_abs(profile)

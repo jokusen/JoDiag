@@ -14,6 +14,9 @@ from .live_run import open_serial
 def default_path():
     return Path(__file__).resolve().parents[1]/"private"/"renault-vin-profile.json"
 
+def abs_path():
+    return default_path().with_name("renault-abs-vin-profile.json")
+
 def crc(data):
     # CRC-16/X-25, reflected polynomial, little-endian result.
     n=0xffff
@@ -35,12 +38,17 @@ def layout(source,member,project,target):
         if len(x)!=1 or (x[0].text or "").strip().upper()!="2181":continue
         rec=ddt_offline.one(req,"Received")
         fields=ddt_offline.children(rec,"DataItem")
-        if len(sent[0])!=1 or rec.get("MinBytes")!="21" or len(rec)!=2 or len(fields)!=2:raise ValueError("Unsupported VIN layout")
+        reply=ddt_offline.children(rec,"ReplyBytes")
+        if (len(sent[0])!=1 or rec.get("MinBytes")!="21" or len(fields)!=2
+                or len(reply)>1 or len(rec)!=2+len(reply)
+                or (reply and (reply[0].text or "").strip().upper()!="6181")):
+            raise ValueError("Unsupported VIN layout")
         by={f.get("Name"):f for f in fields}
-        checks=[name for name in ("CRC_VIN","VIN-CRC") if name in by]
+        checks=[name for name in ("CRC_VIN","VIN-CRC","VIN_CRC") if name in by]
         if len(checks)!=1 or "VIN" not in by:raise ValueError("Missing VIN/CRC fields")
         for name,pos,count in (("VIN","3","17"),(checks[0],"20","2")):
             item=by[name]
+            if name not in defs:raise ValueError("Missing or ambiguous VIN definition")
             b=ddt_offline.one(defs[name],"Bytes")
             if item.get("FirstByte")!=pos or item.get("BitOffset","0")!="0" or b.get("count")!=count:
                 raise ValueError("Unexpected VIN field layout")
@@ -55,7 +63,57 @@ def prepare(source,member,project,target,identity_log):
     return {"source":str(Path(source).resolve()),"member":member,"project":project,"target":target,
             "definition_sha256":digest,"identifiers":list(ids)}
 
+def prepare_abs(source,member,project,identifiers,scn_log,history):
+    """Prepare a separate, local Clio ABS candidate from external evidence.
+
+    The earlier ECU identifiers are an operator-supplied observation;
+    they must match one local definition and be read again live.
+    """
+    from . import icarsoft_vin_evidence
+    digest=layout(source,member,project,"01")
+    t,m=ddt_offline.read_xml(source,member)
+    if project.casefold()!="x65" or m["sha256"]!=digest:
+        raise ValueError("Only unchanged Clio x65 ABS definition supported")
+    from .database import FIELDS
+    ids=tuple(identifiers)
+    if len(ids)!=4 or not all(isinstance(s,str) and s for s in ids):
+        raise ValueError("Four observed identifiers required")
+    exact=[a for a in ddt_offline.children(ddt_offline.one(t,"AutoIdents"),"AutoIdent")
+           if tuple(a.get(k,"").strip().upper() for k in FIELDS)==ids]
+    if len(exact)!=1:raise ValueError("Unique exact ABS definition required")
+    ev=icarsoft_vin_evidence.load(scn_log,history)
+    if len(ev["candidates"])!=1 or ev["candidates"][0]["ecu"]!="01":
+        raise ValueError("Unique recorded ABS VIN evidence required")
+    return {"source":str(Path(source).resolve()),"member":member,"project":project,"target":"01",
+            "definition_sha256":digest,"identifiers":list(ids),
+            "reference":{"scn":str(Path(scn_log).resolve()),"history":str(Path(history).resolve()),
+                         "scn_sha256":ev["source_sha256"],"history_sha256":ev["history_sha256"]}}
+
+def validate_abs(row):
+    from . import icarsoft_history
+    if not isinstance(row,dict) or set(row)!={"source","member","project","target","definition_sha256","identifiers","reference"}:
+        raise ValueError("Invalid ABS profile")
+    ref=row["reference"]
+    if not isinstance(ref,dict) or set(ref)!={"scn","history","scn_sha256","history_sha256"}:
+        raise ValueError("Invalid ABS evidence reference")
+    checked=prepare_abs(row["source"],row["member"],row["project"],row["identifiers"],ref["scn"],ref["history"])
+    if checked!=row:raise ValueError("ABS evidence or definition changed")
+    history=icarsoft_history.load(ref["history"])
+    if history["source_sha256"]!=ref["history_sha256"]:raise ValueError("Reference report changed")
+    return history["vin"]
+
+def load_abs(path=None):
+    p=Path(path) if path is not None else abs_path()
+    if not p.exists():return []
+    if p.stat().st_size>65536:raise ValueError("ABS VIN profile too large")
+    obj=json.loads(p.read_text(encoding="utf-8-sig"))
+    if not isinstance(obj,dict) or obj.get("schema")!="jodiag.renault_abs_vin.v1":
+        raise ValueError("Invalid ABS VIN profile")
+    row=obj.get("target");validate_abs(row)
+    return [row]
+
 def load(path=None):
+    if path is None and abs_path().exists():return load_abs()
     p=Path(path) if path is not None else default_path()
     if not p.exists():return []
     if p.stat().st_size>65536:raise ValueError("VIN profile too large")
@@ -101,7 +159,18 @@ def fallback(port,baud,standard,targets,*,confirmed=False,factory=open_serial,ca
     if confirmed is not True:raise ValueError("Explicit experimental Renault VIN approval required")
     if standard.get("status")!="vin_unavailable" or standard.get("protocol_number")!="5":
         return standard
-    eligible=[r for r in targets if r["target"] in standard["ecus"]]
+    expected_vin=None
+    if any("reference" in r for r in targets):
+        if len(targets)!=1:raise ValueError("Separate ABS profile required")
+        expected_vin=validate_abs(targets[0])
+        # Generic emissions discovery cannot see ABS. Permit only this
+        # explicitly enrolled target when the known generic responders
+        # are both present. The fresh STD_A check remains mandatory.
+        if set(standard["ecus"])!={"7A","6E"}:
+            return {**standard,"fallback_status":"clio_reference_scope_unconfirmed"}
+        eligible=targets
+    else:
+        eligible=[r for r in targets if r["target"] in standard["ecus"]]
     if not eligible:return {**standard,"fallback_status":"no_enrolled_observed_ecu"}
     if len(eligible)>2 or len({r["target"] for r in eligible})!=len(eligible):raise ValueError("Invalid fallback targets")
     results=[];requests=standard["vehicle_requests_sent"];trace=[]
@@ -189,7 +258,9 @@ def fallback(port,baud,standard,targets,*,confirmed=False,factory=open_serial,ca
             event(target,phase,error=str(exc));return finish("communication_error")
     if cancelled():return finish("cancelled")
     vins={r["vin"] for r in results if r["status"]=="vin_read"}
+    if expected_vin is not None and vins and vins!={expected_vin}:
+        return finish("reference_vin_conflict")
     return {**standard,"status":"vin_read" if len(vins)==1 else "vin_conflict" if vins else "vin_unavailable",
             "vin":next(iter(vins)) if len(vins)==1 else None,"vins":[r for r in results if r["status"]=="vin_read"],
             "fallback_results":results,"fallback_trace":trace,"vin_method":"experimental_renault_2181","vehicle_requests_sent":requests,
-            "database_compatibility_verified":False,"note":"VIN-only experimental read; no other OEM service authorized."}
+            "database_compatibility_verified":False,"reference_vin_matched":expected_vin is not None and vins=={expected_vin},"note":"VIN-only experimental read; no other OEM service authorized."}
