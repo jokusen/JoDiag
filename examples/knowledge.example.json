@@ -1,0 +1,13 @@
+{
+  "schema": "jodiag.knowledge.v1",
+  "kind": "simulation",
+  "scope": {"manufacturer": "Synthetic", "variant": "A", "ecu": "B", "revision": "1"},
+  "cards": [{
+    "id": "demo",
+    "title": "Synthetic inspection",
+    "expected": "Synthetic only; not a vehicle specification",
+    "conditions": ["Synthetic fixture"],
+    "checks": ["Review fixture data"],
+    "source": "Synthetic example"
+  }]
+}

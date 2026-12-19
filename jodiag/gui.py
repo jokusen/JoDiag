@@ -23,7 +23,7 @@ from .multi_chart import MultiChart
 from .dtc_info import summarize as summarize_dtc
 from .reports import build as build_report, save as save_report
 from . import ev, measure_import, canze_log, canze_data
-from . import canze_catalog, oem_dtc, quality, test_report, renault_decode, ddt_address, lambda_review, knowledge, measure_compare, workshop, reference_profiles, renault_kwp_id, inspection_plan, ddt_offline, project_inventory, ddt_terms, ddt_fault_response, ecu_inspection, renault_reads, ddt_compare, can_stream, signal_profiles, evidence_bundle, measure_csv, datasets, dataset_rules
+from . import canze_catalog, oem_dtc, quality, test_report, renault_decode, ddt_address, lambda_review, knowledge, measure_compare, workshop, reference_profiles, renault_kwp_id, inspection_plan, ddt_offline, project_inventory, ddt_terms, ddt_fault_response, ecu_inspection, renault_reads, ddt_compare, can_stream, signal_profiles, evidence_bundle, measure_csv, datasets, dataset_rules, j1939, diagnostic_payload, guided, local_knowledge
 from .assistant import plan as diagnosis_plan
 from .print_report import save_html
 from .history import list_reports,read as read_report,compare as compare_reports
@@ -60,7 +60,7 @@ class App:
         buttons(pages["Diagnose"],[
             ("Verbinden / prüfen",self.connect),("OBD-Protokoll importieren",self.obd),
             ("CAN-Protokoll importieren",self.can),("candump-Aufzeichnung",self.can_stream_import),("Live-Aufzeichnung öffnen",self.recording),
-            ("Fehlercodes erklären",self.dtc),("Diagnoseassistent",self.diagnosis_assistant),("Prüfplan aus Aufzeichnung",self.inspection_plan),
+            ("Fehlercodes erklären",self.dtc),("Diagnoseassistent",self.diagnosis_assistant),("Prüfplan aus Aufzeichnung",self.inspection_plan),("Geführte Diagnose",self.guided_diagnosis),
             ("Diagnosebericht speichern",self.save_diagnostic_report),("Diagnosehistorie",self.history),
             ("Bericht druckbar exportieren",self.print_report),("Schnittstellen",lambda:self.show(profiles())),
             ("Werkstattakte anlegen",self.workshop_create),("Werkstattakte bearbeiten",self.workshop_edit),("Vorher / Nachher",self.workshop_compare)])
@@ -71,12 +71,12 @@ class App:
             ("Zoe / EV Messdaten",self.ev_data),("CanZE-Feldprotokoll",self.canze),
             ("CanZE-Fahrprotokoll",self.canze_drive),("Renault Offline-Dekodierung",self.decode_renault),
             ("RDKS-Archiv importieren",self.rdks),("Autogas-CSV auswerten",self.lpg),
-            ("Autogas-CSV zuordnen",self.lpg_mapped)])
+            ("Autogas-CSV zuordnen",self.lpg_mapped),("J1939 / Nutzfahrzeuge offline",self.j1939_import),("UDS / KWP Antwort prüfen",self.payload_review)])
         db=ttk.Frame(pages["Datenbanken"]);db.pack(fill="x")
         buttons(db,[("Datenbank hinzufügen",self.add),("Übersetzungsabdeckung",self.audit),
             ("ECU-Liste vergleichen",self.batch),("Renault-Projektübersicht",self.renault),
             ("CanZE-Signalkatalog",self.signal_catalog),("Hersteller-Fehlercode",self.oem_lookup),
-            ("Diagnosewissen",self.diagnostic_knowledge)])
+            ("Diagnosewissen",self.diagnostic_knowledge),("Lokales Fachwissen öffnen",self.local_knowledge_open)])
         buttons(pages["Renault"],[("KWP-Adresskandidaten",self.address_candidates),("Renault Identifikation offline",self.renault_id_match),("DDT-Messwertdefinitionen",self.ddt_values),("DDT-Fehlercode nachschlagen",self.ddt_fault),("DDT-Fehlerantwort offline",self.ddt_fault_payload),("ECU-Projektabdeckung",self.project_coverage),("OEM-Leseprüfung vorbereiten",self.oem_read_preflight),("DDT-Quellen vergleichen",self.ddt_sources_compare),("DDT-Layouts vergleichen",self.ddt_layout_compare)])
         self.listbox=tk.Listbox(pages["Datenbanken"],height=3);self.listbox.pack(fill="x",pady=5)
         row=ttk.LabelFrame(f,text="DDT / Renault – gemeinsamer Datenbankfilter",padding=4);row.pack(fill="x")
@@ -206,6 +206,44 @@ class App:
         kind=simpledialog.askstring("Herkunft","recorded oder simulation",parent=self.root)
         if kind is None:return
         self.safe(lambda:ddt_fault_response.decode(*selected,raw.strip(),kind=kind.strip()))
+    def local_knowledge_open(self):
+        p=filedialog.askopenfilename(title="Lokales Fachwissen",filetypes=[("JSON","*.json")])
+        if not p:return
+        def run():
+            d=local_knowledge.load(p);scope={}
+            for key in oem_dtc.FIELDS:
+                value=simpledialog.askstring("Tatsächlicher Geltungsbereich",key,parent=self.root)
+                if value is None:return {"status":"cancelled"}
+                scope[key]=value
+            kind=simpledialog.askstring("Prüfkontext","recorded oder simulation",parent=self.root)
+            if kind is None:return {"status":"cancelled"}
+            return local_knowledge.select(d,scope,kind=kind.strip())
+        self.safe(run)
+    def guided_diagnosis(self):
+        if not self.obd_data:
+            messagebox.showinfo("JoDiag","Zuerst OBD-Aufzeichnung laden");return
+        self.safe(lambda:guided.build(self.obd_data))
+    def j1939_import(self):
+        def run():
+            s=self.select_stream()
+            if s is None:return {"status":"cancelled"}
+            bus=simpledialog.askstring("J1939","Busname der bestätigten J1939-Aufzeichnung",parent=self.root)
+            if not bus:return {"status":"cancelled"}
+            self.series,result=j1939.analyze(s,bus.strip())
+            self.obd_data=None;self.obd_source=None
+            return result
+        self.safe(run)
+    def payload_review(self):
+        def run():
+            protocol=simpledialog.askstring("Offline-Protokoll","uds oder kwp",parent=self.root)
+            if not protocol:return {"status":"cancelled"}
+            q=simpledialog.askstring("Aufgezeichnete Anfrage","Hex mit Leerzeichen, ohne Transportheader",parent=self.root)
+            if not q:return {"status":"cancelled"}
+            r=simpledialog.askstring("Zugehörige Antwort","Hex mit Leerzeichen, ohne Transportheader",parent=self.root)
+            if not r:return {"status":"cancelled"}
+            if not messagebox.askyesno("Zuordnung","Anfrage und Antwort gehören nachweislich zusammen?",parent=self.root):return {"status":"cancelled"}
+            return diagnostic_payload.decode(protocol.strip().lower(),q.strip(),r.strip())
+        self.safe(run)
     def select_stream(self):
         p=filedialog.askopenfilename(title="Klassisches candump-Protokoll",filetypes=[("CAN-Aufzeichnung","*.log *.txt"),("Alle Dateien","*")])
         if not p:return None

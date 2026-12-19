@@ -860,3 +860,29 @@ is a byte-content restore test, not a reconstruction of original
 paths or an external backup. JoData's production queue and cloud
 encryption remain unchanged. Six synthetic end-to-end dataset
 scenarios were added (90 QualityLab scenarios total).
+
+### UDS/KWP and industrial diagnostics (offline)
+
+UDS / KWP Antwort prüfen interprets explicitly associated request/response
+payloads: UDS single DID read and 19/02 DTC status list, KWP local-ID read,
+and negative responses. Unsupported status bits remain unknown. No DTC
+format conversion or complete-memory claim is made. Reference:
+https://uds.readthedocs.io/en/stable/pages/knowledge_base/service.html
+
+J1939 / Nutzfahrzeuge offline processes a selected classic CAN capture
+bus as J1939, with source-address/PGN inventory, EEC1 SPN 190 engine
+speed, DM1 lamp/status/DTC records and passive broadcast BAM transport.
+Legacy conversion-method DTCs retain raw bytes without guessed SPNs.
+Incomplete/invalid BAM is flagged. No addressed transport, live capture,
+ISOBUS protocol implementation or complete SAE J1939 catalog.
+References: https://www.csselectronics.com/pages/j1939-explained-simple-intro-tutorial
+and https://www.csselectronics.com/pages/j1939-73-dm1-diagnostic-message-dtc
+and https://canlogger.csselectronics.com/tools-docs/decoders_txt/transportprotocol/j1939tp.html .
+
+Geführte Diagnose groups evidence gaps and manual inspection steps from
+existing OBD observations. Lokales Fachwissen öffnen supports independent
+source-documented local cards (jodiag.knowledge.v1) selected by exact
+manually associated manufacturer/variant/ECU/revision. Simulated content
+cannot be used in a real-data context. The synthetic example is not an
+OEM specification. No automatic diagnosis or live requests.
+Seven additional synthetic protocol scenarios bring QualityLab to 97.
