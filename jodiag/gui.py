@@ -23,7 +23,7 @@ from .multi_chart import MultiChart
 from .dtc_info import summarize as summarize_dtc
 from .reports import build as build_report, save as save_report
 from . import ev, measure_import, canze_log, canze_data
-from . import canze_catalog, oem_dtc, quality, test_report, renault_decode, ddt_address, lambda_review, knowledge, measure_compare, workshop, reference_profiles, renault_kwp_id, inspection_plan, ddt_offline, project_inventory, ddt_terms, ddt_fault_response, ecu_inspection, renault_reads, ddt_compare, can_stream, signal_profiles, evidence_bundle, measure_csv
+from . import canze_catalog, oem_dtc, quality, test_report, renault_decode, ddt_address, lambda_review, knowledge, measure_compare, workshop, reference_profiles, renault_kwp_id, inspection_plan, ddt_offline, project_inventory, ddt_terms, ddt_fault_response, ecu_inspection, renault_reads, ddt_compare, can_stream, signal_profiles, evidence_bundle, measure_csv, datasets, dataset_rules
 from .assistant import plan as diagnosis_plan
 from .print_report import save_html
 from .history import list_reports,read as read_report,compare as compare_reports
@@ -66,7 +66,7 @@ class App:
             ("Werkstattakte anlegen",self.workshop_create),("Werkstattakte bearbeiten",self.workshop_edit),("Vorher / Nachher",self.workshop_compare)])
         buttons(pages["Messwerte"],[
             ("Messwertverlauf",self.chart),("Messwertvergleich",self.multi_chart),
-            ("Messwertprüfung",self.check_measurements),("Sollwertprofil prüfen",self.reference_check),("Lambda-Auswertung",self.lambda_analysis),("JoMeasure-Datei",self.measure_data),("Messgeräte-CSV importieren",self.measure_csv_import),("CAN-Signalprofil anwenden",self.signal_profile_import),("OBD + Messgerät vergleichen",self.compare_measurement)])
+            ("Messwertprüfung",self.check_measurements),("Sollwertprofil prüfen",self.reference_check),("Lambda-Auswertung",self.lambda_analysis),("JoMeasure-Datei",self.measure_data),("Messgeräte-CSV importieren",self.measure_csv_import),("CAN-Signalprofil anwenden",self.signal_profile_import),("Datensatz vereinheitlichen",self.dataset_convert),("Datensatz öffnen",self.dataset_open),("Datensatz-Regelprüfung",self.dataset_check),("OBD + Messgerät vergleichen",self.compare_measurement)])
         buttons(pages["Fahrzeugsysteme"],[
             ("Zoe / EV Messdaten",self.ev_data),("CanZE-Feldprotokoll",self.canze),
             ("CanZE-Fahrprotokoll",self.canze_drive),("Renault Offline-Dekodierung",self.decode_renault),
@@ -88,7 +88,7 @@ class App:
         ttk.Button(row,text="Vergleichen",command=self.match).grid(row=1,column=6)
         buttons(pages["QualityLab"],[
             ("Diagnose-Simulation (offline)",self.simulate),("Testbericht speichern",self.save_test_report),
-            ("Testberichte vergleichen",self.compare_test_reports),("Privates Belegpaket erstellen",self.evidence_create),("Belegpaket prüfen",self.evidence_verify)])
+            ("Testberichte vergleichen",self.compare_test_reports),("Privates Belegpaket erstellen",self.evidence_create),("Belegpaket prüfen",self.evidence_verify),("Belegpaket-Restore testen",self.evidence_restore)])
         self.status=tk.StringVar(value="Keine Daten geladen")
         ttk.Label(f,textvariable=self.status).pack(anchor="w")
         panel=ttk.Frame(f);panel.pack(fill="both",expand=True,pady=8)
@@ -260,6 +260,43 @@ class App:
                     result["local_export"]=dest
             return result
         self.safe(run)
+    def dataset_convert(self):
+        def run():
+            fmt=simpledialog.askstring("Datenformat","obd_recording, external_measure oder ev_recording",parent=self.root)
+            if fmt is None:return {"status":"cancelled"}
+            p=filedialog.askopenfilename(title="Originalaufzeichnung",filetypes=[("Aufzeichnung","*.json *.jsonl")])
+            if not p:return {"status":"cancelled"}
+            kind=simpledialog.askstring("Datenherkunft","recorded oder simulation",parent=self.root)
+            if kind is None:return {"status":"cancelled"}
+            d=datasets.convert(p,fmt.strip(),kind=kind.strip())
+            dest=filedialog.asksaveasfilename(title="Neuer lokaler Datensatz",defaultextension=".json",filetypes=[("JSON","*.json")])
+            if not dest:return {"status":"cancelled"}
+            datasets.save(dest,d)
+            self.series=datasets.series(d);self.obd_data=None;self.obd_source=None
+            return {"local_export":dest,**datasets.summary(d)}
+        self.safe(run)
+    def dataset_open(self):
+        p=filedialog.askopenfilename(title="Vereinheitlichter Datensatz",filetypes=[("JSON","*.json")])
+        if not p:return
+        def run():
+            d=datasets.load(p);self.series=datasets.series(d);self.obd_data=None;self.obd_source=None
+            return datasets.summary(d)
+        self.safe(run)
+    def dataset_check(self):
+        p=filedialog.askopenfilename(title="Vereinheitlichter Datensatz",filetypes=[("JSON","*.json")])
+        if not p:return
+        q=filedialog.askopenfilename(title="Lokales Regelprofil",filetypes=[("JSON","*.json")])
+        if not q:return
+        def run():
+            d=datasets.load(p);profile=dataset_rules.load(q)
+            ok=messagebox.askyesno("Geltungsbereich",str(profile.get("conditions",""))+"\nQuelle und Bedingungen passen zum Datensatz?",parent=self.root)
+            return dataset_rules.evaluate(d,profile,conditions_confirmed=ok)
+        self.safe(run)
+    def evidence_restore(self):
+        p=filedialog.askopenfilename(title="Privates Belegpaket",filetypes=[("ZIP","*.zip")])
+        if not p:return
+        if messagebox.askyesno("Restore-Prüfung","In temporärem privaten Verzeichnis bytegenau prüfen? Keine Originaldateien werden ersetzt.",parent=self.root):
+            self.safe(lambda:evidence_bundle.restore_check(p))
     def evidence_create(self):
         paths=filedialog.askopenfilenames(title="Private Belegdateien auswählen")
         if not paths:return
@@ -573,7 +610,14 @@ class App:
             if not note:return
             ok=messagebox.askyesno("Manueller Vergleich","Beide Dateien sind echte Aufzeichnungen desselben Versuchs. Zeitbezug nur manuell; keine garantierte Synchronisation. Bestätigen?",parent=self.root)
             if not ok:return
-            channels,metadata=measure_compare.prepare(self.obd_data,data,obd_kind="recorded",obd_anchor_s=a,measure_anchor_s=b,anchor_note=note,confirmed=True)
+            second=None
+            if messagebox.askyesno("Zweites Ereignis","Zweiten gemeinsamen Zeitpunkt für lineare Zeitachsenanpassung angeben?",parent=self.root):
+                a2=simpledialog.askfloat("Zeitbezug","OBD-Zeit des zweiten Ereignisses [s]",parent=self.root)
+                if a2 is None:return
+                b2=simpledialog.askfloat("Zeitbezug","Messgeräte-Zeit des zweiten Ereignisses [s]",parent=self.root)
+                if b2 is None:return
+                second=(a2,b2)
+            channels,metadata=measure_compare.prepare(self.obd_data,data,obd_kind="recorded",obd_anchor_s=a,measure_anchor_s=b,anchor_note=note,confirmed=True,second_anchor=second)
             self.show(metadata)
             MultiChart(self.root,channels)
         except Exception as exc:messagebox.showerror("JoDiag",str(exc),parent=self.root)

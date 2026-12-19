@@ -830,3 +830,33 @@ Six new synthetic stream scenarios cover interleaved responses,
 sequence errors, incomplete data, timeout and independent buses.
 The existing live read paths and Renault exact-identity gate are
 unchanged. No additional manufacturer's live support is claimed.
+
+### Common offline datasets and isolated recovery check
+
+Datensatz vereinheitlichen converts selected local OBD JSONL
+recordings, external measurement JSON or EV JSON into
+`jodiag.dataset.v1`, with source SHA-256, explicit provenance,
+original channel units/time axes, missing samples and source context.
+The derived file is not a replacement for raw evidence.
+Datensatz öffnen loads the derived channels for plotting.
+Datensatz-Regelprüfung applies local `jodiag.dataset_rules.v1`
+observation criteria to exact channel/unit/axis matches, only after
+manual applicability confirmation. Sparse, incomplete or duplicate
+timestamps block the comparison. The example is synthetic; it is
+not an OEM reference. OBD provenance is asserted by the operator
+because older recording formats do not independently establish it.
+
+The OBD/external measurement comparison now optionally accepts two
+manually matched events, estimating a linear time-scale correction.
+Both events must be chronological and within both recordings; a
+scale outside 0.95–1.05 is rejected as a precaution. No original
+values are altered and no interpolation is performed. This does
+not verify actual clock drift or hardware synchronization.
+
+Belegpaket-Restore testen verifies and reconstructs all contents in
+a new temporary local directory under generated filenames, then
+re-reads each size and hash. Original files are not replaced. This
+is a byte-content restore test, not a reconstruction of original
+paths or an external backup. JoData's production queue and cloud
+encryption remain unchanged. Six synthetic end-to-end dataset
+scenarios were added (90 QualityLab scenarios total).

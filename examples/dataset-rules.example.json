@@ -1,0 +1,20 @@
+{
+  "schema": "jodiag.dataset_rules.v1",
+  "kind": "simulation",
+  "source_format": "external_measure",
+  "source": "Synthetic test, not a component specification",
+  "conditions": "Synthetic test only",
+  "rules": [
+    {
+      "label": "voltage",
+      "unit": "V",
+      "axis": "Zeit [s]",
+      "lower": 0,
+      "upper": 2.5,
+      "max_step": null,
+      "flat_samples": null,
+      "min_samples": 3,
+      "max_gap": 1.1
+    }
+  ]
+}
