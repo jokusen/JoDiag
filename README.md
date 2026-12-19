@@ -669,3 +669,30 @@ validation of these two modes remains pending.
 Eight new synthetic reference scenarios cover in-range, out-of-range,
 cold, open loop, missing data, sparse sampling, unconfirmed conditions
 and wrong target. Total QualityLab scenarios: 46.
+
+### Prepared Renault identification and next-test planning
+
+The experimental CLI module jodiag.renault_ident_live accepts only a
+selected local DDT XML or named ZIP entry that declares the requested
+project/address, 10400 baud FastInit and a 2180 identification request
+with a minimum 26-byte response. It selects a physical target, performs
+FastInit and sends at most one fixed identification read. No session
+fallback, arbitrary command, security access, VIN request, coding or
+actuation is implemented. Unsupported init responses or negative
+responses stop the session. ATPC is attempted on all session exit paths;
+a close failure is surfaced. Evidence is written exclusively to a new
+local JSONL file. The result is a candidate identity, not automatic
+variant qualification. Do not assume the default session supports 2180.
+The real adapter and ECU path remain unverified.
+
+References: https://www.scandoc.org/en/develop/elm327.html and
+https://gitlab.com/py_ren/pyren/-/blob/pyren3/pyren3/mod_elm.py .
+Nine synthetic session scenarios now cover identity success, refusal,
+wrong source, checksum failure, init failure, no data, missing local
+definition, cancellation and close failure. QualityLab total: 55.
+
+Prüfplan aus Aufzeichnung generates an offline plan per observed ECU
+from the last successful discovery, supported live paths, already read
+PIDs, and knowledge cards. A data gap is not treated as a defect.
+It never starts vehicle communication. The plan is limited to the
+loaded recording; it does not assert a complete ECU inventory.

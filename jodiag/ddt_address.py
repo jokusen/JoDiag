@@ -35,8 +35,17 @@ def load(path,member=None):
     init=[local(x.tag) for x in kwp[0] if local(x.tag) in ("FastInit","SlowInit")]
     if not init:raise ValueError("No explicit initialization definition")
     projects=[local(x.tag) for e in t if local(e.tag)=="Projects" for x in e]
+    id_reads=[]
+    for req in t.iter():
+        if local(req.tag)!="Request":continue
+        sent=[x for e in req if local(e.tag)=="Sent" for x in e if local(x.tag)=="SentBytes"]
+        received=[x for x in req if local(x.tag)=="Received"]
+        if len(sent)==1 and (sent[0].text or "").replace(" ","").upper()=="2180" and len(received)==1:
+            if received[0].get("MinBytes")=="26":
+                id_reads.append(req.get("Name",""))
+
     return {"address":f"{int(addr):02X}","function":f.get("Name"),"name":t.get("Name",""),
-            "projects":projects,"initialization":init,"source":p.name,"member":member,
+            "projects":projects,"initialization":init,"identity_reads":id_reads,"baud_rate":k[0].get("BaudRate"),"source":p.name,"member":member,
             "sha256":hashlib.sha256(raw).hexdigest(),"identity_verified":False}
 
 def match(transactions,definitions,project):

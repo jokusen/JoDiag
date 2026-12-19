@@ -23,7 +23,7 @@ from .multi_chart import MultiChart
 from .dtc_info import summarize as summarize_dtc
 from .reports import build as build_report, save as save_report
 from . import ev, measure_import, canze_log, canze_data
-from . import canze_catalog, oem_dtc, quality, test_report, renault_decode, ddt_address, lambda_review, knowledge, measure_compare, workshop, reference_profiles, renault_kwp_id
+from . import canze_catalog, oem_dtc, quality, test_report, renault_decode, ddt_address, lambda_review, knowledge, measure_compare, workshop, reference_profiles, renault_kwp_id, inspection_plan
 from .assistant import plan as diagnosis_plan
 from .print_report import save_html
 from .history import list_reports,read as read_report,compare as compare_reports
@@ -60,7 +60,7 @@ class App:
         buttons(pages["Diagnose"],[
             ("Verbinden / prüfen",self.connect),("OBD-Protokoll importieren",self.obd),
             ("CAN-Protokoll importieren",self.can),("Live-Aufzeichnung öffnen",self.recording),
-            ("Fehlercodes erklären",self.dtc),("Diagnoseassistent",self.diagnosis_assistant),
+            ("Fehlercodes erklären",self.dtc),("Diagnoseassistent",self.diagnosis_assistant),("Prüfplan aus Aufzeichnung",self.inspection_plan),
             ("Diagnosebericht speichern",self.save_diagnostic_report),("Diagnosehistorie",self.history),
             ("Bericht druckbar exportieren",self.print_report),("Schnittstellen",lambda:self.show(profiles())),
             ("Werkstattakte anlegen",self.workshop_create),("Werkstattakte bearbeiten",self.workshop_edit),("Vorher / Nachher",self.workshop_compare)])
@@ -129,6 +129,10 @@ class App:
         if not self.obd_data:
             messagebox.showinfo("JoDiag","Zuerst OBD-Aufzeichnung laden");return
         self.safe(lambda:diagnosis_plan(self.obd_data))
+    def inspection_plan(self):
+        if not self.obd_data:
+            messagebox.showinfo("JoDiag","Zuerst OBD-Aufzeichnung laden");return
+        self.safe(lambda:inspection_plan.build(self.obd_data))
     def diagnostic_knowledge(self):
         cards=knowledge.catalog()
         self.show({"Wissensbasis":cards,"Passende_Karten":[c["id"] for c in knowledge.relevant(self.obd_data or [])],"Hinweis":"Prüfbedingungen und Geltungsbereich beachten. Keine automatischen Bauteilfreigaben."})
