@@ -1,0 +1,123 @@
+"""Experimental, explicitly enrolled Renault KWP VIN fallback.
+
+Only previously observed ECUs, selected local VIN layouts, rechecked STD_A
+identity and one fixed VIN read per session. Does not authorize any other
+OEM read or imply exact ECU database compatibility.
+"""
+import json
+from pathlib import Path
+from . import auto_vehicle,ddt_offline,renault_ident_live,renault_reads,kwp_live
+from .elm_probe import _exchange,probe
+from .live_run import open_serial
+
+def default_path():
+    return Path(__file__).resolve().parents[1]/"private"/"renault-vin-profile.json"
+
+def crc(data):
+    # CRC-16/X-25, reflected polynomial, little-endian result.
+    n=0xffff
+    for b in data:
+        n^=b
+        for _ in range(8):n=(n>>1)^0x8408 if n&1 else n>>1
+    return (n^0xffff).to_bytes(2,"little")
+
+def layout(source,member,project,target):
+    d=renault_ident_live.definition(source,member,project,target)
+    t,m=ddt_offline.read_xml(source,member)
+    if d["sha256"]!=m["sha256"]:raise ValueError("Definition changed")
+    defs=ddt_offline.data_index(t)
+    matches=[]
+    for req in ddt_offline.children(ddt_offline.one(t,"Requests"),"Request"):
+        sent=ddt_offline.children(req,"Sent")
+        if len(sent)!=1:continue
+        x=ddt_offline.children(sent[0],"SentBytes")
+        if len(x)!=1 or (x[0].text or "").strip().upper()!="2181":continue
+        rec=ddt_offline.one(req,"Received")
+        fields=ddt_offline.children(rec,"DataItem")
+        if len(sent[0])!=1 or rec.get("MinBytes")!="21" or len(rec)!=2 or len(fields)!=2:raise ValueError("Unsupported VIN layout")
+        by={f.get("Name"):f for f in fields}
+        checks=[name for name in ("CRC_VIN","VIN-CRC") if name in by]
+        if len(checks)!=1 or "VIN" not in by:raise ValueError("Missing VIN/CRC fields")
+        for name,pos,count in (("VIN","3","17"),(checks[0],"20","2")):
+            item=by[name]
+            b=ddt_offline.one(defs[name],"Bytes")
+            if item.get("FirstByte")!=pos or item.get("BitOffset","0")!="0" or b.get("count")!=count:
+                raise ValueError("Unexpected VIN field layout")
+        matches.append(req)
+    if len(matches)!=1:raise ValueError("Unique local VIN read required")
+    return m["sha256"]
+
+def prepare(source,member,project,target,identity_log):
+    digest=layout(source,member,project,target)
+    raw=renault_reads.identity_frame(identity_log)
+    ids=renault_reads.identifiers(raw,target)
+    return {"source":str(Path(source).resolve()),"member":member,"project":project,"target":target,
+            "definition_sha256":digest,"identifiers":list(ids)}
+
+def load(path=None):
+    p=Path(path) if path is not None else default_path()
+    if not p.exists():return []
+    if p.stat().st_size>65536:raise ValueError("VIN profile too large")
+    obj=json.loads(p.read_text(encoding="utf-8-sig"))
+    if not isinstance(obj,dict) or obj.get("schema")!="jodiag.renault_vin.v1":raise ValueError("Invalid VIN profile")
+    rows=obj.get("targets")
+    if not isinstance(rows,list) or not 1<=len(rows)<=2:raise ValueError("One or two enrolled ECUs required")
+    seen=set()
+    for r in rows:
+        if not isinstance(r,dict) or set(r)!={"source","member","project","target","definition_sha256","identifiers"}:raise ValueError("Invalid enrolled ECU")
+        if r["target"] in seen:raise ValueError("Duplicate target")
+        seen.add(r["target"])
+        if layout(r["source"],r["member"],r["project"],r["target"])!=r["definition_sha256"]:raise ValueError("VIN definition changed")
+        ids=r["identifiers"]
+        if not isinstance(ids,list) or len(ids)!=4 or not all(isinstance(s,str) and s for s in ids):raise ValueError("Invalid identity")
+    return rows
+
+def parse(raw,target):
+    payload,nrc=renault_reads.unwrap(raw,target,0x21,b"\x61\x81")
+    if nrc is not None:return {"status":"negative_response","nrc":nrc}
+    b=bytes.fromhex(payload)
+    if len(b)!=21:raise ValueError("Unexpected VIN length")
+    v=b[2:19].decode("ascii")
+    if not auto_vehicle.valid_vin(v):raise ValueError("Invalid VIN")
+    if crc(b[2:19])!=b[19:]:raise ValueError("VIN CRC mismatch")
+    return {"status":"vin_read","vin":v,"vin_crc_verified":True}
+
+def fallback(port,baud,standard,targets,*,confirmed=False,factory=open_serial,cancelled=lambda:False,notify=lambda s:None):
+    if confirmed is not True:raise ValueError("Explicit experimental Renault VIN approval required")
+    if standard.get("status")!="vin_unavailable" or standard.get("protocol_number")!="5":
+        return standard
+    eligible=[r for r in targets if r["target"] in standard["ecus"]]
+    if not eligible:return {**standard,"fallback_status":"no_enrolled_observed_ecu"}
+    if len(eligible)>2 or len({r["target"] for r in eligible})!=len(eligible):raise ValueError("Invalid fallback targets")
+    results=[];requests=standard["vehicle_requests_sent"]
+    for r in eligible:
+        if cancelled():return {**standard,"status":"cancelled","vehicle_requests_sent":requests}
+        target=r["target"]
+        if layout(r["source"],r["member"],r["project"],target)!=r["definition_sha256"]:raise ValueError("VIN definition changed")
+        notify("Renault FIN-Prüfung – ECU "+target)
+        with factory(port,baud) as t:
+            voltage=probe(t)["voltage_v"]
+            if voltage is None or not 11.8<=voltage<=15:return {**standard,"fallback_status":"voltage_unconfirmed","vehicle_requests_sent":requests}
+            try:
+                for c in kwp_live.SETUP+("ATTP5","ATSW00","ATSH81"+target+"F1"):
+                    if cancelled():return {**standard,"status":"cancelled","vehicle_requests_sent":requests}
+                    if _exchange(t,c)!="OK":raise OSError("Adapter rejected "+c)
+                if cancelled():return {**standard,"status":"cancelled","vehicle_requests_sent":requests}
+                if _exchange(t,"ATFI",timeout=8) not in renault_ident_live.INIT_OK:
+                    return {**standard,"fallback_status":"init_not_confirmed","vehicle_requests_sent":requests}
+                if cancelled():return {**standard,"status":"cancelled","vehicle_requests_sent":requests}
+                requests+=1;raw=_exchange(t,"2180")
+                if raw in kwp_live.STATUS or list(renault_reads.identifiers(raw,target))!=r["identifiers"]:
+                    return {**standard,"fallback_status":"identity_changed_or_unavailable","vehicle_requests_sent":requests}
+                if cancelled():return {**standard,"status":"cancelled","vehicle_requests_sent":requests}
+                requests+=1;raw=_exchange(t,"2181")
+                decoded={"status":"vin_unavailable"} if raw in kwp_live.STATUS else parse(raw,target)
+                results.append({"ecu":target,"identifiers":r["identifiers"],**decoded})
+            finally:
+                if _exchange(t,"ATPC")!="OK":raise OSError("Renault session close failed")
+    if cancelled():return {**standard,"status":"cancelled","vehicle_requests_sent":requests}
+    vins={r["vin"] for r in results if r["status"]=="vin_read"}
+    return {**standard,"status":"vin_read" if len(vins)==1 else "vin_conflict" if vins else "vin_unavailable",
+            "vin":next(iter(vins)) if len(vins)==1 else None,"vins":[r for r in results if r["status"]=="vin_read"],
+            "fallback_results":results,"vin_method":"experimental_renault_2181","vehicle_requests_sent":requests,
+            "database_compatibility_verified":False,"note":"VIN-only experimental read; no other OEM service authorized."}

@@ -622,9 +622,10 @@ class App:
             if match["status"]=="local_match":
                 i=next(i for i,v in enumerate(self.vehicles) if v["id"]==match["vehicle"]["id"])
                 self.vehicle.current(i)
-            elif match["status"]=="unknown_vin" and 0<=previous<len(self.vehicles):
+            elif match["status"]=="unknown_vin" and (0<=previous<len(self.vehicles) or len(self.vehicles)==1):
+                if previous<0:previous=0
                 candidate=self.vehicles[previous]
-                if messagebox.askyesno("FIN privat zuordnen",f"FIN {result['vin']} dem zuvor ausgewählten Fahrzeug {candidate['name']} zuordnen? Nur bestätigen, wenn die FIN am Fahrzeug geprüft wurde.",parent=self.root):
+                if messagebox.askyesno("FIN privat zuordnen",f"FIN {result['vin']} dem lokalen Fahrzeug {candidate['name']} zuordnen? Nur bestätigen, wenn die FIN am Fahrzeug geprüft wurde.",parent=self.root):
                     if candidate.get("vin") not in (None,"",result["vin"]):raise ValueError("FIN widerspricht Fahrzeugliste")
                     vin_links.link(result["vin"],candidate["id"],confirmed=True)
                     self.vehicle.current(previous)
@@ -634,6 +635,11 @@ class App:
                 self.fields["Projekt"].delete(0,"end");self.fields["Projekt"].insert(0,self.vehicles[i].get("project") or "")
             else:self.fields["Projekt"].delete(0,"end")
             result={**result,"Lokale Zuordnung":match,"Hinweis":"FIN aus Steuergerät; Modell nur aus bestätigter lokaler Zuordnung. Kein vollständiger Steuergerätescan, keine Cloud-Abfrage."}
+            identity_rows={r["ecu"]:r for r in result.get("fallback_results",[])}
+            result["Steuergeräteübersicht"]=[{"Adresse":a,"Kommunikation":"Standard-OBD bestätigt",
+                "Identifikationskennungen":identity_rows.get(a,{}).get("identifiers"),
+                "FIN-Prüfung":identity_rows.get(a,{}).get("status","nicht separat geprüft"),
+                "Fehlerspeicher":"noch nicht abgefragt"} for a in result.get("ecus",[])]
             self.show(result)
         except Exception as exc:
             self.show(result);messagebox.showerror("FIN-Zuordnung",str(exc),parent=self.root)

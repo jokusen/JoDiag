@@ -949,3 +949,28 @@ Existing displayed diagnostic data is cleared on new identity result to
 avoid carrying measurements from a different vehicle. Original saved
 recordings are unchanged. Standard VIN availability varies by vehicle,
 particularly older models. The new path is only simulated so far.
+
+### Experimental Renault VIN fallback
+
+If standard OBD returns no VIN on KWP FastInit, the identification
+dialog offers an opt-in Renault alternative when a private
+renault-vin-profile.json is available. The profile is prepared from
+completed earlier STD_A identity recordings and explicitly selected
+local XML definitions. Only ECUs observed in the current discovery
+are eligible, maximum two. Each physical session checks adapter
+voltage, re-reads identity, requires an exact match to the enrolled
+observed identifiers, then sends one fixed 2181 read. The local
+definition must describe the 17-byte VIN and two-byte CRC layout,
+with unchanged source hash. The parser validates response source,
+frame checksum, length, VIN syntax and CRC-16/X-25. Conflicting VINs
+do not establish a vehicle identity. CRC convention checked against
+local PyRen mod_utils.py; real ECU response remains untested.
+
+This narrowly scoped experimental VIN fallback is not permission
+to use unmatched database revisions for other OEM measurements,
+fault reads or writes. The existing exact-revision gate is unchanged.
+No automatic fallback for unregistered vehicles, no full ECU scan.
+The recognition result includes an observed-ECU overview and explicitly
+marks unqueried fault memories. Local fleet and VIN associations stay
+private. First standard auto-detection physically worked on Clio with
+two KWP FastInit responders; standard VIN was unavailable.

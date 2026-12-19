@@ -3,7 +3,7 @@ import tkinter as tk
 from tkinter import ttk,messagebox
 import queue
 import threading
-from . import auto_vehicle
+from . import auto_vehicle,renault_vin
 from .live_run import BAUDS
 
 class AutoDialog:
@@ -22,6 +22,11 @@ class AutoDialog:
         self.port.pack(fill="x");self.port.set(auto_vehicle.preferred_port(self.rows) or "")
         ttk.Label(box,text="Baudrate").pack(anchor="w",pady=(8,0))
         self.baud=ttk.Combobox(box,values=BAUDS,state="readonly");self.baud.set("115200");self.baud.pack(fill="x")
+        self.targets=renault_vin.load()
+        self.use_fallback=tk.BooleanVar(value=False)
+        if self.targets:
+            self.fallback_button=ttk.Checkbutton(box,text="Renault FIN-Alternative (experimentell, bekannte Steuergeräte)",variable=self.use_fallback)
+            self.fallback_button.pack(anchor="w",pady=(8,0))
         self.status=tk.StringVar(value="Bereit. Keine Fahrzeugabfragen gesendet.")
         ttk.Label(box,textvariable=self.status,wraplength=550).pack(anchor="w",pady=12)
         row=ttk.Frame(box);row.pack(fill="x")
@@ -39,8 +44,14 @@ class AutoDialog:
         self.run_button.configure(state="disabled");self.port.configure(state="disabled");self.baud.configure(state="disabled")
         self.status.set("Adapter und Spannung werden geprüft …")
         events=self.events;stop=self.stop
+        targets=self.targets if self.use_fallback.get() else []
+        if self.targets:self.fallback_button.configure(state="disabled")
         def run():
-            try:events.put(("done",auto_vehicle.identify(port,baud,confirmed=True,cancelled=stop.is_set,notify=lambda s:events.put(("progress",s)))))
+            try:
+                notify=lambda s:events.put(("progress",s))
+                result=auto_vehicle.identify(port,baud,confirmed=True,cancelled=stop.is_set,notify=notify)
+                if targets:result=renault_vin.fallback(port,baud,result,targets,confirmed=True,cancelled=stop.is_set,notify=notify)
+                events.put(("done",result))
             except Exception as exc:events.put(("error",str(exc)))
         self.worker=threading.Thread(target=run,daemon=False);self.worker.start()
     def close(self):
