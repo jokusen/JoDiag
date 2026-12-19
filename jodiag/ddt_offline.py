@@ -45,7 +45,7 @@ def data_index(target):
         result[name]=x
     return {k:v for k,v in result.items() if k not in ambiguous}
 
-def scaled_field(item,definitions,minimum):
+def scaled_field(item,definitions,minimum,default_endian=None):
     name=item.get("Name")
     if name not in definitions:raise ValueError("missing_or_ambiguous_data")
     d=definitions[name]
@@ -58,7 +58,7 @@ def scaled_field(item,definitions,minimum):
     start=int(item.get("FirstByte","0"))
     if bits not in (8,16,24,32) or start<3 or int(item.get("BitOffset","0"))!=0 or start-1+bits//8>minimum:
         raise ValueError("unsupported_field_layout")
-    endian=item.get("Endian")
+    endian=item.get("Endian",default_endian)
     if endian not in ("Big","Little"):raise ValueError("unknown_endian")
     unit=sc.get("Unit","").strip()
     if not unit:raise ValueError("unit_missing")
@@ -69,7 +69,8 @@ def scaled_field(item,definitions,minimum):
 
 def catalog(path,member=None):
     t,meta=read_xml(path,member);d=data_index(t);requests=[];skipped=Counter()
-    for req in children(one(t,"Requests"),"Request"):
+    container=one(t,"Requests");prefix_counts=Counter()
+    for req in children(container,"Request"):
         try:
             sent=one(req,"Sent");received=one(req,"Received")
             cmd=(one(sent,"SentBytes").text or "").replace(" ","").upper()
@@ -77,20 +78,20 @@ def catalog(path,member=None):
             # parameters, and repeated/shifted response records.
             if not re.fullmatch(r"21[0-9A-F]{2}",cmd) or cmd in ("2180","2181") or len(sent)!=1 or children(received,"ShiftBytesCount"):
                 skipped["unsupported_request"]+=1;continue
+            prefix_counts["61"+cmd[2:]]+=1
             n=int(received.get("MinBytes","0"))
             if not 3<=n<=63:raise ValueError("unsupported_response_size")
             fields=[];counts=Counter(x.get("Name") for x in children(received,"DataItem"))
             for item in children(received,"DataItem"):
                 if counts[item.get("Name")]!=1:
                     skipped["duplicate_field"]+=1;continue
-                try:fields.append(scaled_field(item,d,n))
+                try:fields.append(scaled_field(item,d,n,container.get("Endian")))
                 except (ValueError,TypeError,OverflowError):skipped["unsupported_field"]+=1
             if fields:requests.append({"name":req.get("Name",""),"prefix":"61"+cmd[2:],"minimum_bytes":n,"fields":fields})
         except (ValueError,TypeError,OverflowError):skipped["unsupported_request"]+=1
-    counts=Counter(r["prefix"] for r in requests)
-    requests=[r for r in requests if counts[r["prefix"]]==1]
+    requests=[r for r in requests if prefix_counts[r["prefix"]]==1]
     return {**meta,"definition":t.get("Name",""),"requests":requests,"skipped":dict(skipped),
-            "ambiguous_prefixes":sorted(k for k,n in counts.items() if n>1),
+            "ambiguous_prefixes":sorted(k for k,n in prefix_counts.items() if n>1),
             "scope":"Offline candidate definition; no commands or compatibility claim."}
 
 def decode(catalogue,payload,*,kind):

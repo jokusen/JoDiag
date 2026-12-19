@@ -40,3 +40,12 @@ class OfflineTests(unittest.TestCase):
         self.assertEqual(r["groups"][0]["candidate_count"],1)
         self.assertTrue(r["groups"][0]["address_observed"])
         self.assertEqual(r["observed_without_index_address"],["6E"])
+    def test_inherited_endian_and_ambiguous_request(self):
+        self.p.write_text(XML.replace("<Requests>",'<Requests Endian="Big">').replace(' Endian="Big"/>','/>'))
+        c=ddt_offline.catalog(self.p)
+        self.assertEqual(ddt_offline.decode(c,"61 A0 0C 80 FE",kind="simulation")["values"][0]["value"],800)
+        s=XML.replace("</Requests>",'<Request Name="Duplicate"><Sent><SentBytes>21A0</SentBytes></Sent><Received MinBytes="5"/></Request></Requests>')
+        self.p.write_text(s)
+        c=ddt_offline.catalog(self.p)
+        self.assertEqual(c["requests"],[])
+        self.assertEqual(c["ambiguous_prefixes"],["61A0"])

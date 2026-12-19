@@ -704,7 +704,7 @@ DDT-Fehlercode nachschlagen and ECU-Projektabdeckung. The importer
 selects a single local XML or exact ZIP member, keeps a SHA-256 source
 fingerprint, and extracts only unique fixed 21xx response definitions
 (excluding identification/VIN). Initial numeric support is restricted to
-byte-aligned 8/16/24/32-bit scaled fields with explicit endian, unit and
+byte-aligned 8/16/24/32-bit scaled fields with explicit field or request-container endian, unit and
 known scaling attributes. PyRen mod_ddt_data.py/mod_ddt_ecu.py were
 consulted locally for defaults and the (raw*step+offset)/divide formula.
 Bit-packed, repeated, ambiguous and unsupported layouts are skipped,
