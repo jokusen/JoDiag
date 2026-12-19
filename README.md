@@ -1149,3 +1149,27 @@ hardware requests. A virtual session close is a simulation, not hardware
 qualification. The existing QualityLab now includes eleven additional
 end-to-end scan scenarios. Original private tester recordings and derived
 vehicle-specific review files are not included in this repository.
+
+### Dynamic synthetic fault review
+
+Diagnose / Dynamische Fehlersimulation and QualityLab provide fifteen
+deterministic scenarios on a shared synthetic time grid, covering
+warm idle/elevated-speed fuel correction patterns, disagreement with
+a reference temperature, load-dependent cell voltage spread and
+recovery, charge power disagreement, temperature-associated charging
+limits, tire pressure decline, RF reception gaps and wheel assignment
+conflicts. The existing EV and RDKS validators are reused.
+
+The evaluator works on signal values, not the scenario's expected
+outcome. Missing samples and unmet conditions restrict the conclusions.
+Every finding contains observations and suggested follow-up checks,
+not a verified component fault. All thresholds and measurements are
+invented test parameters. Four cell channels are a simplified fixture,
+not a complete physical battery pack; charge and SOC samples are not a
+validated electrochemical model. RF reception and wheel assignment
+states are simulated, not decoded physical radio traffic.
+
+Only explicit synchronized simulation fixtures are accepted. No OEM
+limits, hardware access, commands or real vehicle qualification.
+Plots are marked SIMULATION; a normal simulated result means only
+that the configured test rules did not produce an observation.

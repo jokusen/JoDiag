@@ -30,7 +30,7 @@ from .history import list_reports,read as read_report,compare as compare_reports
 from . import ui_style
 from .ui_results import ResultView
 from .auto_vehicle_gui import AutoDialog
-from . import auto_vehicle, vin_links, icarsoft_history, icarsoft_vin_evidence, icarsoft_scn, ecu_catalog, obdb_decode, scan_plan, virtual_scan
+from . import auto_vehicle, vin_links, icarsoft_history, icarsoft_vin_evidence, icarsoft_scn, ecu_catalog, obdb_decode, scan_plan, virtual_scan, dynamic_lab
 
 class App:
     def __init__(self,root):
@@ -109,7 +109,7 @@ class App:
             ("Verbinden / prüfen",self.connect),("OBD-Protokoll importieren",self.obd),("Live-Aufzeichnung öffnen",self.recording),
             ("CAN-Protokoll importieren",self.can),("candump-Aufzeichnung",self.can_stream_import),
             ("Fehlercodes erklären",self.dtc),("Diagnoseassistent",self.diagnosis_assistant),
-            ("Prüfplan aus Aufzeichnung",self.inspection_plan),("Geführte Diagnose",self.guided_diagnosis),("Steuergerätescan vorbereiten",self.scan_review),("Virtueller Gesamtscan",self.scan_simulation),("Schnittstellen",lambda:self.show(profiles()))])
+            ("Prüfplan aus Aufzeichnung",self.inspection_plan),("Geführte Diagnose",self.guided_diagnosis),("Steuergerätescan vorbereiten",self.scan_review),("Virtueller Gesamtscan",self.scan_simulation),("Dynamische Fehlersimulation",self.dynamic_simulation),("Schnittstellen",lambda:self.show(profiles()))])
         buttons("Messwerte",[
             ("Messwertverlauf",self.chart),("Messwertvergleich",self.multi_chart),("Messwertprüfung",self.check_measurements),
             ("Sollwertprofil prüfen",self.reference_check),("Lambda-Auswertung",self.lambda_analysis),("JoMeasure-Datei",self.measure_data),
@@ -684,6 +684,16 @@ class App:
             self.obd_data=None;self.obd_source=None;self.series=[]
             self.vehicle.set("");self.fields["Projekt"].delete(0,"end")
             return result
+        self.safe(run)
+    def dynamic_simulation(self):
+        choice=simpledialog.askstring("Dynamische Fehlersimulation","Nur synthetische Daten: "+", ".join(dynamic_lab.SCENARIOS),parent=self.root,initialvalue="ev_cell_drop")
+        if not choice:return
+        def run():
+            r=dynamic_lab.run(choice.strip())
+            self.obd_data=None;self.obd_source=None
+            self.vehicle.set("");self.fields["Projekt"].delete(0,"end")
+            self.series=[Series("SIMULATION / "+s["label"],s["unit"],s["axis"],tuple(tuple(p) for p in s["points"])) for s in r["series"]]
+            return r
         self.safe(run)
     def scan_simulation(self):
         model=simpledialog.askstring("Virtueller Gesamtscan","Nur Simulation: "+", ".join(virtual_scan.MODELS),parent=self.root,initialvalue="zoe_sim")
