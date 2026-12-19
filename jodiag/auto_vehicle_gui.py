@@ -38,9 +38,10 @@ class AutoDialog:
             self.status.set("Bitte Adapter-Port und Baudrate auswählen.");return
         self.run_button.configure(state="disabled");self.port.configure(state="disabled");self.baud.configure(state="disabled")
         self.status.set("Adapter und Spannung werden geprüft …")
+        events=self.events;stop=self.stop
         def run():
-            try:self.events.put(("done",auto_vehicle.identify(port,baud,confirmed=True,cancelled=self.stop.is_set,notify=lambda s:self.events.put(("progress",s)))))
-            except Exception as exc:self.events.put(("error",str(exc)))
+            try:events.put(("done",auto_vehicle.identify(port,baud,confirmed=True,cancelled=stop.is_set,notify=lambda s:events.put(("progress",s)))))
+            except Exception as exc:events.put(("error",str(exc)))
         self.worker=threading.Thread(target=run,daemon=False);self.worker.start()
     def close(self):
         if self.worker is not None:
@@ -52,6 +53,7 @@ class AutoDialog:
             try:kind,data=self.events.get_nowait()
             except queue.Empty:return
             if kind=="progress":self.status.set(data);continue
+            self.worker.join()
             self.worker=None
             self.close()
             if kind=="error":messagebox.showerror("Fahrzeugerkennung",data,parent=self.parent)

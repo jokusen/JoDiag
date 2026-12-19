@@ -61,9 +61,11 @@ class AutoTests(unittest.TestCase):
         import tkinter as tk
         from unittest.mock import patch
         from jodiag.auto_vehicle_gui import AutoDialog
-        import time
+        import time,gc
+        gc.collect()
         try:root=tk.Tk()
         except tk.TclError as exc:self.skipTest(str(exc))
+        self.addCleanup(gc.collect)
         self.addCleanup(root.destroy)
         results=[]
         with patch("jodiag.auto_vehicle.ports",return_value=[{"port":"SIM","preferred":True}]),patch("jodiag.auto_vehicle.identify",return_value={"status":"vin_unavailable"}) as run:
@@ -76,3 +78,5 @@ class AutoTests(unittest.TestCase):
                 root.update();time.sleep(.01)
             self.assertEqual(results,[{"status":"vin_unavailable"}])
             self.assertTrue(run.call_args.kwargs["confirmed"])
+        del d
+        gc.collect()
