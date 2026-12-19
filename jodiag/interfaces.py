@@ -13,6 +13,8 @@ PROFILES=(
      "readiness":"Adapter-only BLE CLI/GUI with explicit TX/RX UUIDs; no vehicle requests or verified hardware."},
     {"id":"renault_std_a_ident","name":"Renault STD_A identity read","transport":"serial, selected local FastInit definition","state":"simulated_live_cli",
      "readiness":"One bounded 2180 read after FastInit; no extended session or retry. Actual hardware unverified."},
+    {"id":"renault_oem_reads","name":"Renault identity-gated measurement and DTC reads","transport":"serial, selected local FastInit definition","state":"simulated_live_cli",
+     "readiness":"Exact recorded identity must match local AutoIdents and be repeated in-session. Bounded selected reads; actual hardware unverified."},
     {"id":"renault_ddt","name":"Renault DDT project inventory","transport":"local XML or ZIP","state":"offline_inventory",
      "readiness":"Project definition candidates only; not a live ECU scan."},
     {"id":"lpg_cbs","name":"CBS / Solaris","transport":"vendor-specific, unverified","state":"normalized_import",

@@ -744,3 +744,27 @@ SHA-256 after manual association; it is not counted as a measurement,
 performed repair or verified diagnosis. Seven additional synthetic DDT
 scenarios cover packed data, unknown enumeration, truncation and DTC
 record counts. Exact ECU revision compatibility remains unconfirmed.
+
+### Identity-gated OEM read preparation
+
+OEM-Leseprüfung vorbereiten in the database tab performs an offline
+preflight. The experimental jodiag.renault_reads CLI can additionally
+perform a bounded stationary read session with explicit confirmation.
+The previous completed identification recording must match all four
+AutoIdent fields of the explicitly selected local definition exactly.
+A mismatch blocks before opening a transport. The selected ECU is
+identified again in-session; changed identity stops before further reads.
+At most three supported, unambiguous fixed 21xx definitions and one
+optional fixed DTC read are permitted. No automatic retry, session
+fallback, arbitrary service, coding, clearing, or actuation. The
+definition hash is checked before each read. Frame source, checksum,
+length and response prefix are validated. DTC count mismatch is
+retained as incomplete evidence, with no pagination. Exact match is
+necessary but does not prove hardware compatibility.
+
+No actual OEM measurements or DTC sessions have been tested. The
+existing Clio recordings have unmatched revisions and are expected
+to block. The GUI only prepares the preflight; actual capture remains
+an experimental explicit CLI action. Twelve new synthetic end-to-end
+scenarios cover valid reads and blocked/failing communication. German
+exact-name glossary now covers 54 entries; unknowns remain original.

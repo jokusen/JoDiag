@@ -23,7 +23,7 @@ from .multi_chart import MultiChart
 from .dtc_info import summarize as summarize_dtc
 from .reports import build as build_report, save as save_report
 from . import ev, measure_import, canze_log, canze_data
-from . import canze_catalog, oem_dtc, quality, test_report, renault_decode, ddt_address, lambda_review, knowledge, measure_compare, workshop, reference_profiles, renault_kwp_id, inspection_plan, ddt_offline, project_inventory, ddt_terms, ddt_fault_response, ecu_inspection
+from . import canze_catalog, oem_dtc, quality, test_report, renault_decode, ddt_address, lambda_review, knowledge, measure_compare, workshop, reference_profiles, renault_kwp_id, inspection_plan, ddt_offline, project_inventory, ddt_terms, ddt_fault_response, ecu_inspection, renault_reads
 from .assistant import plan as diagnosis_plan
 from .print_report import save_html
 from .history import list_reports,read as read_report,compare as compare_reports
@@ -76,7 +76,7 @@ class App:
         buttons(db,[("Datenbank hinzufügen",self.add),("Übersetzungsabdeckung",self.audit),
             ("ECU-Liste vergleichen",self.batch),("Renault-Projektübersicht",self.renault),
             ("CanZE-Signalkatalog",self.signal_catalog),("Hersteller-Fehlercode",self.oem_lookup),
-            ("KWP-Adresskandidaten",self.address_candidates),("Renault Identifikation offline",self.renault_id_match),("Diagnosewissen",self.diagnostic_knowledge),("DDT-Messwertdefinitionen",self.ddt_values),("DDT-Fehlercode nachschlagen",self.ddt_fault),("DDT-Fehlerantwort offline",self.ddt_fault_payload),("ECU-Projektabdeckung",self.project_coverage)])
+            ("KWP-Adresskandidaten",self.address_candidates),("Renault Identifikation offline",self.renault_id_match),("Diagnosewissen",self.diagnostic_knowledge),("DDT-Messwertdefinitionen",self.ddt_values),("DDT-Fehlercode nachschlagen",self.ddt_fault),("DDT-Fehlerantwort offline",self.ddt_fault_payload),("ECU-Projektabdeckung",self.project_coverage),("OEM-Leseprüfung vorbereiten",self.oem_read_preflight)])
         self.listbox=tk.Listbox(pages["Datenbanken"],height=3);self.listbox.pack(fill="x",pady=5)
         row=ttk.Frame(pages["Datenbanken"]);row.pack(fill="x")
         self.fields={}
@@ -205,6 +205,20 @@ class App:
         kind=simpledialog.askstring("Herkunft","recorded oder simulation",parent=self.root)
         if kind is None:return
         self.safe(lambda:ddt_fault_response.decode(*selected,raw.strip(),kind=kind.strip()))
+    def oem_read_preflight(self):
+        selected=self.select_ddt_definition()
+        if not selected:return
+        log=filedialog.askopenfilename(title="Abgeschlossene Identifikationsaufzeichnung",filetypes=[("Identifikation JSONL","*.jsonl")])
+        if not log:return
+        target=simpledialog.askstring("ECU-Adresse","Physische Quelladresse (hex)",parent=self.root)
+        if not target:return
+        prefixes=simpledialog.askstring("Antwortdefinitionen","Bis zu drei 61xx-Präfixe, mit Komma getrennt; leer für nur DTC",parent=self.root)
+        if prefixes is None:return
+        dtc=messagebox.askyesno("Fehlercodes","Auch Fehlerspeicher-Leseprüfung vorbereiten?",parent=self.root)
+        def run():
+            r=renault_reads.prepare(*selected,self.fields["Projekt"].get(),target.strip().upper(),renault_reads.identity_frame(log),[p.strip().upper() for p in prefixes.split(",") if p.strip()],read_dtc=dtc)
+            return {k:v for k,v in r.items() if k!="catalogue"}
+        self.safe(run)
     def project_coverage(self):
         paths=filedialog.askopenfilenames(title="Lokale DDT-Indizes",filetypes=[("DDT XML / ZIP","*.xml *.zip")])
         if not paths:return
