@@ -37,7 +37,7 @@ class KnowledgeTests(unittest.TestCase):
         self.assertEqual(r["assessment"],"descriptive_only")
         self.assertEqual(len(obd_series(rows)),2)
     def test_catalog_scope_and_copy(self):
-        cards=knowledge.catalog();self.assertEqual(len(cards),4)
+        cards=knowledge.catalog();self.assertEqual(len(cards),13)
         self.assertTrue(all(c["sources"] and c["conditions"] and c["scope"] for c in cards))
         cards[0]["pids"].clear()
         self.assertIn("0114",knowledge.catalog()[0]["pids"])

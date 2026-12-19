@@ -1,5 +1,6 @@
 """Small curated, source-scoped diagnostic knowledge catalog, offline only."""
 from copy import deepcopy
+from .knowledge_systems import CARDS as SYSTEM_CARDS
 
 CARDS=(
  {"id":"lambda","title":"Lambdasonden und Katalysator","pids":["0114","0115","0103","0113"],"scope":"Zirkondioxid-Sprungsonden; Ottomotor",
@@ -24,7 +25,7 @@ CARDS=(
   "sources":["https://www.hella.com/techworld/de/technik/sensoren-und-aktuatoren/ansauglufttemperatursensor/"]},
 )
 def catalog():
-    return deepcopy(list(CARDS))
+    return deepcopy(list(CARDS+SYSTEM_CARDS))
 
 def relevant(transactions):
     commands={t["command"] for t in transactions}

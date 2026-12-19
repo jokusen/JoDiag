@@ -23,7 +23,7 @@ from .multi_chart import MultiChart
 from .dtc_info import summarize as summarize_dtc
 from .reports import build as build_report, save as save_report
 from . import ev, measure_import, canze_log, canze_data
-from . import canze_catalog, oem_dtc, quality, test_report, renault_decode, ddt_address, lambda_review, knowledge
+from . import canze_catalog, oem_dtc, quality, test_report, renault_decode, ddt_address, lambda_review, knowledge, measure_compare
 from .assistant import plan as diagnosis_plan
 from .print_report import save_html
 from .history import list_reports,read as read_report,compare as compare_reports
@@ -65,7 +65,7 @@ class App:
             ("Bericht druckbar exportieren",self.print_report),("Schnittstellen",lambda:self.show(profiles()))])
         buttons(pages["Messwerte"],[
             ("Messwertverlauf",self.chart),("Messwertvergleich",self.multi_chart),
-            ("Messwertprüfung",self.check_measurements),("Lambda-Auswertung",self.lambda_analysis),("JoMeasure-Datei",self.measure_data)])
+            ("Messwertprüfung",self.check_measurements),("Lambda-Auswertung",self.lambda_analysis),("JoMeasure-Datei",self.measure_data),("OBD + Messgerät vergleichen",self.compare_measurement)])
         buttons(pages["Fahrzeugsysteme"],[
             ("Zoe / EV Messdaten",self.ev_data),("CanZE-Feldprotokoll",self.canze),
             ("CanZE-Fahrprotokoll",self.canze_drive),("Renault Offline-Dekodierung",self.decode_renault),
@@ -129,8 +129,8 @@ class App:
             messagebox.showinfo("JoDiag","Zuerst OBD-Aufzeichnung laden");return
         self.safe(lambda:diagnosis_plan(self.obd_data))
     def diagnostic_knowledge(self):
-        cards=knowledge.relevant(self.obd_data) if self.obd_data else knowledge.catalog()
-        self.show({"Wissensbasis":cards,"Hinweis":"Prüfbedingungen und Geltungsbereich beachten. Keine automatischen Bauteilfreigaben."})
+        cards=knowledge.catalog()
+        self.show({"Wissensbasis":cards,"Passende_Karten":[c["id"] for c in knowledge.relevant(self.obd_data or [])],"Hinweis":"Prüfbedingungen und Geltungsbereich beachten. Keine automatischen Bauteilfreigaben."})
     def lambda_analysis(self):
         if not self.obd_data:
             messagebox.showinfo("JoDiag","Zuerst OBD-Aufzeichnung laden");return
@@ -322,6 +322,25 @@ class App:
         if new:self.safe(lambda:test_report.compare(test_report.load(old),test_report.load(new)))
     def ev_data(self):self.import_external(ev)
     def measure_data(self):self.import_external(measure_import)
+    def compare_measurement(self):
+        if not self.obd_data or self.obd_source!="live_recording":
+            messagebox.showinfo("JoDiag","Zuerst eine zeitgestempelte echte Live-Aufzeichnung laden");return
+        p=filedialog.askopenfilename(title="Externe Messaufzeichnung",filetypes=[("Messdaten JSON","*.json")])
+        if not p:return
+        try:
+            data=measure_import.load(p)
+            a=simpledialog.askfloat("Zeitbezug","OBD-Zeit desselben Ereignisses [s]",parent=self.root)
+            if a is None:return
+            b=simpledialog.askfloat("Zeitbezug","Messgeräte-Zeit desselben Ereignisses [s]",parent=self.root)
+            if b is None:return
+            note=simpledialog.askstring("Zeitbezug","Gemeinsames Ereignis und Messaufbau beschreiben",parent=self.root)
+            if not note:return
+            ok=messagebox.askyesno("Manueller Vergleich","Beide Dateien sind echte Aufzeichnungen desselben Versuchs. Zeitbezug nur manuell; keine garantierte Synchronisation. Bestätigen?",parent=self.root)
+            if not ok:return
+            channels,metadata=measure_compare.prepare(self.obd_data,data,obd_kind="recorded",obd_anchor_s=a,measure_anchor_s=b,anchor_note=note,confirmed=True)
+            self.show(metadata)
+            MultiChart(self.root,channels)
+        except Exception as exc:messagebox.showerror("JoDiag",str(exc),parent=self.root)
     def print_report(self):
         def run():
             i=self.vehicle.current()

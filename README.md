@@ -593,3 +593,27 @@ without these PIDs retain unknown context. Physical verification pending.
 
 Reference: https://www.dashlogic.com/docs/technical/obdii_pids
 (Mode 01 PIDs 03 and 13). Further source links are included per card.
+
+### Extended knowledge and external measurement comparison
+
+The diagnostic catalog now has 13 general, source-scoped cards, including
+MAP/MAF, throttle, ignition, fuel delivery, low-voltage electrical
+diagnosis, ABS, transmission, LPG and EV/BMS. Cards distinguish expected
+behaviour, operating conditions, inspection options and sources. The
+full catalog is available even when a generic OBD log cannot cover a
+system; matched PID cards are merely relevant suggestions. Listing a
+PID in a card is not a claim that the capture path supports it.
+No universal limits, automatic component verdict or additional OEM
+vehicle communication were introduced.
+
+For a real timed OBD recording, the OBD + Messgerät vergleichen dialog
+loads an external recording under the proposed jodiag.measure.v1
+format. The user must confirm that both are recordings of the same
+experiment and identify a common event on both time axes. Separate
+channel plots retain original values, units and missing samples.
+Only one manually supplied offset is applied; clock drift and
+synchronization are not verified. Simulation and recorded data may
+not be mixed, and calibration status is retained. The API also supports
+purely simulated comparisons. JoMeasure's native export and electrical
+hardware are not qualified; this file interchange is a proposal, not
+permission to attach JoMeasure to a vehicle or high-voltage system.
