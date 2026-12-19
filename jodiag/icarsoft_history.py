@@ -1,0 +1,75 @@
+"""Offline import of user-owned iCarsoft diagnostic history reports.
+
+Supports the observed APP_PARAM / DIAG_PARAM / VEH_INFO / DTC_REPORT
+format. These are historical report summaries, not bus captures.
+No access to firmware, licensing or protected application data.
+"""
+import configparser
+import hashlib
+from pathlib import Path
+import re
+from .auto_vehicle import valid_vin
+
+MAX_BYTES=2*1024*1024
+
+def decode(raw):
+    if not isinstance(raw,bytes) or not 1<=len(raw)<=MAX_BYTES:
+        raise ValueError("Invalid history report size")
+    # Observed history reports use a per-file single-byte XOR encoding.
+    key=raw[0]^ord("[")
+    data=bytes(b^key for b in raw)
+    if not data.startswith(b"[APP_PARAM]"):
+        raise ValueError("Unknown iCarsoft history format")
+    text=data.decode("cp1252")
+    if any(ord(c)<32 and c not in "\r\n\t" for c in text):
+        raise ValueError("Unexpected control character in report")
+    p=configparser.ConfigParser(interpolation=None,strict=True,delimiters=("=",),comment_prefixes=(),inline_comment_prefixes=None)
+    p.optionxform=str
+    try:p.read_string(text)
+    except configparser.Error as exc:raise ValueError("Invalid history sections") from exc
+    if p.defaults():raise ValueError("Unexpected default fields")
+    required={"APP_PARAM","DIAG_PARAM","VEH_INFO","DTC_REPORT"}
+    if not required<=set(p.sections()):raise ValueError("Missing history sections")
+    def count(section,key,maximum):
+        v=section.get(key,"")
+        if not re.fullmatch(r"[0-9]{1,5}",v) or int(v)>maximum:raise ValueError("Invalid report count")
+        return int(v)
+    def value(section,key):
+        if key not in section or len(section[key])>4096 or "\n" in section[key]:raise ValueError("Invalid or missing report field")
+        return section[key]
+    app=p["APP_PARAM"];diag=p["DIAG_PARAM"];info=p["VEH_INFO"];report=p["DTC_REPORT"]
+    vin=value(diag,"VIN")
+    fields=[{"title":value(info,f"{i:02d}_Title"),"value":value(info,f"{i:02d}_Value")} for i in range(1,count(info,"Num",100)+1)]
+    vin_fields=[x["value"] for x in fields if x["title"].strip().casefold() in ("fahrgestellnummer","vin","vehicle identification number")]
+    if vin_fields and any(v!=vin for v in vin_fields):raise ValueError("Conflicting VIN fields")
+    systems=[];n=count(report,"SysNum",100);declared=count(report,"DtcCount",10000)
+    if set(p.sections())!=required|{f"{i:02d}_SYSTEM" for i in range(1,n+1)}:raise ValueError("Unexpected or missing system sections")
+    for i in range(1,n+1):
+        section=p[f"{i:02d}_SYSTEM"];records=[]
+        for j in range(1,count(section,"DtcNum",1000)+1):
+            records.append({k:value(section,f"{j:02d}_{suffix}") for k,suffix in (("code_raw","Code"),("status_raw","Status"),("description","Content"))})
+        systems.append({"name":value(section,"Name"),"status_raw":value(section,"Status"),"records":records})
+    actual=sum(len(s["records"]) for s in systems)
+    return {"schema":"jodiag.icarsoft_history.v1","kind":"external_historical_report",
+            "source_sha256":hashlib.sha256(raw).hexdigest(),
+            "format":"iCarsoft history INI / observed single-byte encoding",
+            "brand_raw":value(app,"Brand"),"version":value(app,"Version"),
+            "vin":vin if valid_vin(vin) else None,"vin_select_raw":value(diag,"VIN_Select"),
+            "vehicle_fields":fields,"systems":systems,"declared_dtc_count":declared,
+            "parsed_dtc_count":actual,"count_matches":declared==actual,
+            "vehicle_identity_verified":False,"fault_memory_complete_verified":False,
+            "vehicle_requests_sent":0,
+            "note":"Historical tester report; raw code/status retained, no automatic code conversion, no verified live VIN source or complete ECU scan."}
+
+def load(path):
+    p=Path(path)
+    if p.stat().st_size>MAX_BYTES:raise ValueError("History report too large")
+    r=decode(p.read_bytes())
+    # The observed filename carries a date and a second VIN field.
+    m=re.match(r"^(\d{14})_([A-HJ-NPR-Z0-9]{17})_",p.name)
+    if m:
+        from datetime import datetime
+        r["report_local_time"]=datetime.strptime(m[1],"%Y%m%d%H%M%S").isoformat()
+        if r["vin"]!=m[2]:raise ValueError("Filename VIN conflicts with report")
+        r["filename_vin_consistent"]=True
+    return r

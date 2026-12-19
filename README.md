@@ -995,3 +995,16 @@ dependency). The application loads the sidebar and window icons with
 Tk's existing PNG support; no new runtime dependency. On Windows,
 scripts/set-windows-icon.ps1 updates the icon of an existing verified
 JoDiag desktop shortcut without changing its target or arguments.
+
+### iCarsoft history import (offline)
+
+Werkstatt / iCarsoft-Bericht importieren reads selected user-owned
+history reports with the observed APP_PARAM, DIAG_PARAM, VEH_INFO,
+and DTC_REPORT sections and per-file single-byte encoding. Vehicle
+fields, original fault codes, descriptions, status and declared/parsed
+counts are preserved. Filename VIN and report VIN are compared when
+available. No diagnostic bus requests, automatic vehicle association,
+OEM code reinterpretation or assertion of a complete fault scan.
+The source stays local; the included tests use synthetic data only.
+Other tester formats, firmware and raw communication logs are not
+supported by this importer.

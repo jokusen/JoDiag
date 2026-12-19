@@ -30,7 +30,7 @@ from .history import list_reports,read as read_report,compare as compare_reports
 from . import ui_style
 from .ui_results import ResultView
 from .auto_vehicle_gui import AutoDialog
-from . import auto_vehicle, vin_links
+from . import auto_vehicle, vin_links, icarsoft_history
 
 class App:
     def __init__(self,root):
@@ -117,7 +117,7 @@ class App:
             ("Datensatz vereinheitlichen",self.dataset_convert),("Datensatz öffnen",self.dataset_open),
             ("Datensatz-Regelprüfung",self.dataset_check),("OBD + Messgerät vergleichen",self.compare_measurement)])
         buttons("Werkstatt",[
-            ("Werkstattakte anlegen",self.workshop_create),("Werkstattakte bearbeiten",self.workshop_edit),("Vorher / Nachher",self.workshop_compare),
+            ("iCarsoft-Bericht importieren",self.icarsoft_history_open),("Werkstattakte anlegen",self.workshop_create),("Werkstattakte bearbeiten",self.workshop_edit),("Vorher / Nachher",self.workshop_compare),
             ("Diagnosebericht speichern",self.save_diagnostic_report),("Diagnosehistorie",self.history),("Bericht druckbar exportieren",self.print_report)])
         buttons("Fahrzeugsysteme",[
             ("Zoe / EV Messdaten",self.ev_data),("CanZE-Feldprotokoll",self.canze),("CanZE-Fahrprotokoll",self.canze_drive),
@@ -661,6 +661,16 @@ class App:
         self.series=obd_series(rows)
         self.obd_data=rows;self.obd_source="live_recording"
         self.show(rows)
+    def icarsoft_history_open(self):
+        p=filedialog.askopenfilename(title="Privater iCarsoft-Diagnosebericht",filetypes=[("Diagnosehistorie","*.log"),("Alle Dateien","*")])
+        if not p:return
+        def run():
+            r=icarsoft_history.load(p)
+            self.obd_data=None;self.obd_source=None;self.series=[]
+            self.vehicle.set("")
+            self.fields["Projekt"].delete(0,"end")
+            return r
+        self.safe(run)
     def recording(self):
         p=filedialog.askopenfilename(filetypes=[("JoDiag JSONL","*.jsonl")])
         if p:self.safe(lambda:self.read_obd(p,replay_recording))
