@@ -322,3 +322,35 @@ The common connection dialog now offers explicit local TCP and BLE
 settings without automatic network/device discovery. Serial and TCP
 allow bounded capture; BLE allows only the adapter-information probe.
 No settings are saved or connected automatically.
+
+### Zoe / EV and JoMeasure offline interchange
+
+The new **Zoe / EV Messdaten** importer accepts the independent
+`jodiag.ev.v1` JSON contract. CanZE is a useful reference for the
+measurement categories (https://github.com/fesch/CanZE); its native log
+format is not implemented here. Explicit source, vehicle variant,
+recorded/simulation status, current and power sign conventions, and
+units are required. No CAN IDs, OEM scaling or cell count are guessed.
+An observed partial cell-voltage spread is marked partial; the
+whole-set spread chart only contains complete declared cell sets.
+No battery health/safety verdict is made from the measurements.
+
+**JoMeasure-Datei** imports the proposed `jodiag.measure.v1` format.
+Simulation and recorded data are distinct; calibration is only a
+source claim, not independently validated. A native JoMeasure exporter
+or hardware transport has not been implemented. JoMeasure's hardware
+release gate is unaffected. Both example JSON files contain synthetic data.
+
+**Bericht druckbar exportieren** creates a self-contained HTML copy
+of a selected local OBD report. Open it locally in a browser to print
+or use its PDF printing feature. Existing files are not overwritten;
+no external assets or uploads. The JSON remains the original report.
+
+The German glossary now has 24 entries (see also
+https://amecu.de/obd-fehlercodes/ and
+https://www.ghostdiag.de/pages/fehlercodes). These are general
+definitions and checks, not OEM-specific diagnoses.
+
+Vendor LPG acquisition requirements are documented in
+`docs/LPG_VENDOR_PREPARATION.md`; no actual vendor protocol or
+hardware release is claimed.

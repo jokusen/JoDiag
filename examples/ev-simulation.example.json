@@ -1,0 +1,13 @@
+{
+  "schema": "jodiag.ev.v1",
+  "kind": "simulation",
+  "source": "Synthetic example; not a CanZE export",
+  "vehicle_variant": "demo (not a verified Zoe battery configuration)",
+  "current_sign": "positive_charge",
+  "power_sign": "positive_charge",
+  "expected_cells": 3,
+  "samples": [
+    {"time_s": 0, "soc_user_pct": 45, "cells_v": {"1": 3.70, "2": 3.71, "3": 3.72}, "modules_c": {"1": 20}},
+    {"time_s": 5, "soc_user_pct": 46, "cells_v": {"1": 3.72, "3": 3.73}, "modules_c": {"1": 20.5}}
+  ]
+}

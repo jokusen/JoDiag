@@ -22,6 +22,8 @@ from .connect_gui import ConnectDialog
 from .multi_chart import MultiChart
 from .dtc_info import summarize as summarize_dtc
 from .reports import build as build_report, save as save_report
+from . import ev, measure_import
+from .print_report import save_html
 from .history import list_reports,read as read_report,compare as compare_reports
 
 class App:
@@ -63,6 +65,10 @@ class App:
         specialized=ttk.Frame(f);specialized.pack(fill="x",pady=4)
         ttk.Button(specialized,text="Renault-Projektübersicht",command=self.renault).pack(side="left")
         ttk.Button(specialized,text="Autogas-CSV zuordnen",command=self.lpg_mapped).pack(side="left")
+        sources=ttk.Frame(f);sources.pack(fill="x",pady=4)
+        ttk.Button(sources,text="Zoe / EV Messdaten",command=self.ev_data).pack(side="left")
+        ttk.Button(sources,text="JoMeasure-Datei",command=self.measure_data).pack(side="left")
+        ttk.Button(sources,text="Bericht druckbar exportieren",command=self.print_report).pack(side="left")
         self.listbox=tk.Listbox(f,height=4);self.listbox.pack(fill="x",pady=5)
         row=ttk.Frame(f);row.pack(fill="x")
         self.fields={}
@@ -187,6 +193,30 @@ class App:
             if q.stat().st_size>1024*1024:raise ValueError("ECU-Liste zu groß")
             obs=json.loads(q.read_text(encoding="utf-8-sig"))
             return report(self.paths,obs,self.fields["Projekt"].get())
+        self.safe(run)
+    def import_external(self,module):
+        p=filedialog.askopenfilename(filetypes=[("Normierte Messdaten","*.json")])
+        if not p:return
+        def run():
+            self.obd_data=None;self.obd_source=None;self.series=[]
+            data=module.load(p)
+            self.series=module.series(data)
+            return module.analyze(data)
+        self.safe(run)
+    def ev_data(self):self.import_external(ev)
+    def measure_data(self):self.import_external(measure_import)
+    def print_report(self):
+        def run():
+            i=self.vehicle.current()
+            if i<0:raise ValueError("Fahrzeug auswählen")
+            ident=self.vehicles[i]["id"]
+            folder=default_path().parent/"reports"/ident
+            p=filedialog.askopenfilename(initialdir=folder,filetypes=[("Diagnosebericht","*.json")])
+            if not p:return {"Export":"Abgebrochen"}
+            data=read_report(p,ident)
+            dest=filedialog.asksaveasfilename(defaultextension=".html",filetypes=[("Druckbarer HTML-Bericht","*.html")])
+            if not dest:return {"Export":"Abgebrochen"}
+            return {"Export":str(save_html(dest,data)),"Hinweis":"Lokal im Browser öffnen und drucken oder als PDF speichern."}
         self.safe(run)
     def renault(self):
         self.safe(lambda:inventory(self.paths,self.fields["Projekt"].get()))

@@ -1,0 +1,12 @@
+{
+  "schema": "jodiag.measure.v1",
+  "kind": "simulation",
+  "source": "Synthetic interface example; not measured by JoMeasure",
+  "calibration_status": "not_applicable",
+  "channels": {"Input": "V", "Current": "mA"},
+  "samples": [
+    {"time_s": 0, "Input": 1.0, "Current": 2.0},
+    {"time_s": 1, "Input": 1.1},
+    {"time_s": 2, "Input": 1.2, "Current": 2.4}
+  ]
+}

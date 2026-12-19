@@ -23,8 +23,10 @@ PROFILES=(
      "readiness":"Protocol research and authorized recorded data required."},
     {"id":"rdks","name":"JoRDKS","transport":"decoded JSON","state":"offline_import",
      "readiness":"Decoded records and collector JSONL archives supported; wheel assignment not automated."},
-    {"id":"jomeasure","name":"JoMeasure","transport":"not yet specified","state":"planned",
-     "readiness":"No electrical connection or hardware release."},
+    {"id":"ev","name":"Zoe / EV decoded data","transport":"normalized local JSON","state":"offline_import",
+     "readiness":"Explicit source, variant and units; no verified OEM ECU commands."},
+    {"id":"jomeasure","name":"JoMeasure","transport":"proposed local JSON contract","state":"offline_import",
+     "readiness":"Simulation and recorded data distinguished; no native exporter or hardware release."},
 )
 def profiles():
     return [{**p,"live_connection":False,"write_supported":False} for p in PROFILES]
