@@ -73,3 +73,42 @@ def load(path):
         if r["vin"]!=m[2]:raise ValueError("Filename VIN conflicts with report")
         r["filename_vin_consistent"]=True
     return r
+
+def compare(earlier_path,later_path):
+    """Compare two same-VIN reports, not the physical state of the vehicle."""
+    a,b=load(earlier_path),load(later_path)
+    if a["vin"] is None or a["vin"]!=b["vin"] or a["brand_raw"]!=b["brand_raw"]:
+        raise ValueError("Same valid reference VIN and brand required")
+    if a["version"]!=b["version"]:
+        raise ValueError("Different diagnostic package versions; manual comparison required")
+    if not all(r.get("filename_vin_consistent") and r["count_matches"] for r in (a,b)):
+        raise ValueError("Consistent report timestamps, VIN and counts required")
+    if a["report_local_time"]>=b["report_local_time"]:
+        raise ValueError("Select earlier report first")
+    def index(r):
+        out={}
+        for system in r["systems"]:
+            for record in system["records"]:
+                key=(system["name"],record["code_raw"])
+                if key in out:raise ValueError("Duplicate system/code; manual comparison required")
+                out[key]=record
+        return out
+    old,new=index(a),index(b)
+    rows=[]
+    for key in sorted(old.keys()|new.keys()):
+        x,y=old.get(key),new.get(key)
+        status=("reported_in_both" if x is not None and y is not None
+                else "reported_only_later" if y is not None else "reported_only_earlier")
+        rows.append({"system":key[0],"code_raw":key[1],"comparison":status,
+                     "earlier":x,"later":y,
+                     "status_changed":x["status_raw"]!=y["status_raw"] if x is not None and y is not None else None,
+                     "description_changed":x["description"]!=y["description"] if x is not None and y is not None else None})
+    return {"schema":"jodiag.icarsoft_comparison.v1","kind":"external_historical_comparison",
+            "earlier":{"time":a["report_local_time"],"sha256":a["source_sha256"],"count":a["parsed_dtc_count"]},
+            "later":{"time":b["report_local_time"],"sha256":b["source_sha256"],"count":b["parsed_dtc_count"]},
+            "version":a["version"],"same_reference_vin":True,"records":rows,
+            "reported_in_both":sum(r["comparison"]=="reported_in_both" for r in rows),
+            "reported_only_earlier":sum(r["comparison"]=="reported_only_earlier" for r in rows),
+            "reported_only_later":sum(r["comparison"]=="reported_only_later" for r in rows),
+            "fault_memory_complete_verified":False,"repair_verified":False,"vehicle_requests_sent":0,
+            "note":"Only compares entries contained in the reports. Missing entries do not prove faults were cleared or repaired; scan scope and operating conditions remain unverified."}

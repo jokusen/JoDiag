@@ -16,7 +16,7 @@ def inspect(raw,reference_vin):
         raise ValueError("Unsupported Renault SCN recording")
     if not auto_vehicle.valid_vin(reference_vin):raise ValueError("Valid reference VIN required")
     vin=reference_vin.encode("ascii")
-    candidates=[];hits=0
+    candidates=[];payload_candidates=[];hits=0
     for key in range(256):
         pattern=bytes(x^key for x in vin)
         pos=256
@@ -25,6 +25,21 @@ def inspect(raw,reference_vin):
             if pos<0:break
             hits+=1
             if hits>256:raise ValueError("Ambiguous VIN evidence")
+            vin_pos=pos
+            # A reassembled service payload can occur without a KWP frame.
+            # Do not infer the transport or ECU from the surrounding
+            # undocumented binary fields. The nearby service bytes are
+            # evidence, not an independently established request pairing.
+            payload=bytes(x^key for x in raw[max(256,vin_pos-2):vin_pos+19])
+            if payload==b"\x61\x81"+vin+renault_vin.crc(vin):
+                lo=max(256,vin_pos-2-WINDOW)
+                req=bytes(x^key for x in b"\x21\x81")
+                request_pos=raw.find(req,lo,vin_pos-2)
+                if request_pos>=0 and raw.find(req,request_pos+1,vin_pos-2)<0:
+                    payload_candidates.append({"request_service":"2181",
+                        "positive_response":"6181","request_pattern_offset":request_pos,
+                        "payload_offset":vin_pos-2,"vin_crc_verified":True,
+                        "matches_reference_vin":True,"transport_and_source_verified":False})
             start=pos-5;end=pos+20;pos+=1
             if start<256 or end>len(raw):continue
             frame=bytes(x^key for x in raw[start:end])
@@ -47,8 +62,9 @@ def inspect(raw,reference_vin):
     return {"schema":"jodiag.icarsoft_vin_evidence.v1","kind":"external_recorded_evidence",
             "source_sha256":hashlib.sha256(raw).hexdigest(),
             "candidates":candidates,"candidate_count":len(candidates),
+            "payload_candidates":payload_candidates,"payload_candidate_count":len(payload_candidates),
             "vehicle_identity_verified":False,"vehicle_requests_sent":0,
-            "note":"Known-VIN byte pattern and nearby checksum-valid KWP frames; full record boundaries, chronology and request pairing not independently decoded. Not a live identification or authorization."}
+            "note":"Known-VIN byte pattern, CRC-validated service payloads and, where available, checksum-valid KWP frames; full record boundaries, chronology and request pairing not independently decoded. Not a live identification or authorization."}
 
 def load(log_path,history_path):
     p=Path(log_path)

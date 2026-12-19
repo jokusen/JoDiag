@@ -28,3 +28,16 @@ class VinEvidenceTests(unittest.TestCase):
     def test_wrong_format(self):
         with self.assertRaises(ValueError):e.inspect(b"arbitrary data"*50,VIN)
         with self.assertRaises(ValueError):e.inspect(fixture(),"invalid")
+    def test_payload_without_kwp_frame(self):
+        key=0x72
+        enc=lambda data:bytes(x^key for x in data)
+        header=b"Brand:RENAULT\nFunction:SCN\n".ljust(256,b"\x00")
+        prefix=header+enc(b"\x21\x81")+b"\x00"*16
+        data=b"\x61\x81"+VIN.encode()+renault_vin.crc(VIN.encode())
+        r=e.inspect(prefix+enc(data),VIN)
+        self.assertEqual(r["candidate_count"],0)
+        self.assertEqual(r["payload_candidate_count"],1)
+        self.assertFalse(r["payload_candidates"][0]["transport_and_source_verified"])
+        self.assertNotIn(VIN,str(r))
+        self.assertEqual(e.inspect(prefix+enc(data[:-1]+bytes([data[-1]^1])),VIN)["payload_candidate_count"],0)
+        self.assertEqual(e.inspect(header+enc(data),VIN)["payload_candidate_count"],0)

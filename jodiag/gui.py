@@ -117,7 +117,7 @@ class App:
             ("Datensatz vereinheitlichen",self.dataset_convert),("Datensatz öffnen",self.dataset_open),
             ("Datensatz-Regelprüfung",self.dataset_check),("OBD + Messgerät vergleichen",self.compare_measurement)])
         buttons("Werkstatt",[
-            ("iCarsoft-Bericht importieren",self.icarsoft_history_open),("iCarsoft FIN-Protokoll prüfen",self.icarsoft_vin_review),("Werkstattakte anlegen",self.workshop_create),("Werkstattakte bearbeiten",self.workshop_edit),("Vorher / Nachher",self.workshop_compare),
+            ("iCarsoft-Bericht importieren",self.icarsoft_history_open),("iCarsoft-Berichte vergleichen",self.icarsoft_compare),("iCarsoft FIN-Protokoll prüfen",self.icarsoft_vin_review),("Werkstattakte anlegen",self.workshop_create),("Werkstattakte bearbeiten",self.workshop_edit),("Vorher / Nachher",self.workshop_compare),
             ("Diagnosebericht speichern",self.save_diagnostic_report),("Diagnosehistorie",self.history),("Bericht druckbar exportieren",self.print_report)])
         buttons("Fahrzeugsysteme",[
             ("Zoe / EV Messdaten",self.ev_data),("CanZE-Feldprotokoll",self.canze),("CanZE-Fahrprotokoll",self.canze_drive),
@@ -661,6 +661,17 @@ class App:
         self.series=obd_series(rows)
         self.obd_data=rows;self.obd_source="live_recording"
         self.show(rows)
+    def icarsoft_compare(self):
+        a=filedialog.askopenfilename(title="Älterer iCarsoft-Bericht",filetypes=[("Diagnosehistorie","*.log")])
+        if not a:return
+        b=filedialog.askopenfilename(title="Neuerer iCarsoft-Bericht",filetypes=[("Diagnosehistorie","*.log")])
+        if not b:return
+        def run():
+            r=icarsoft_history.compare(a,b)
+            self.obd_data=None;self.obd_source=None;self.series=[]
+            self.vehicle.set("");self.fields["Projekt"].delete(0,"end")
+            return r
+        self.safe(run)
     def icarsoft_vin_review(self):
         p=filedialog.askopenfilename(title="Privates Renault SCN-Protokoll",filetypes=[("Diagnoseprotokoll","*.bin")])
         if not p:return
