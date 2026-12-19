@@ -23,7 +23,7 @@ from .multi_chart import MultiChart
 from .dtc_info import summarize as summarize_dtc
 from .reports import build as build_report, save as save_report
 from . import ev, measure_import, canze_log, canze_data
-from . import canze_catalog, oem_dtc, quality, test_report, renault_decode, ddt_address, lambda_review, knowledge, measure_compare, workshop, reference_profiles, renault_kwp_id, inspection_plan
+from . import canze_catalog, oem_dtc, quality, test_report, renault_decode, ddt_address, lambda_review, knowledge, measure_compare, workshop, reference_profiles, renault_kwp_id, inspection_plan, ddt_offline, project_inventory
 from .assistant import plan as diagnosis_plan
 from .print_report import save_html
 from .history import list_reports,read as read_report,compare as compare_reports
@@ -76,7 +76,7 @@ class App:
         buttons(db,[("Datenbank hinzufügen",self.add),("Übersetzungsabdeckung",self.audit),
             ("ECU-Liste vergleichen",self.batch),("Renault-Projektübersicht",self.renault),
             ("CanZE-Signalkatalog",self.signal_catalog),("Hersteller-Fehlercode",self.oem_lookup),
-            ("KWP-Adresskandidaten",self.address_candidates),("Renault Identifikation offline",self.renault_id_match),("Diagnosewissen",self.diagnostic_knowledge)])
+            ("KWP-Adresskandidaten",self.address_candidates),("Renault Identifikation offline",self.renault_id_match),("Diagnosewissen",self.diagnostic_knowledge),("DDT-Messwertdefinitionen",self.ddt_values),("DDT-Fehlercode nachschlagen",self.ddt_fault),("ECU-Projektabdeckung",self.project_coverage)])
         self.listbox=tk.Listbox(pages["Datenbanken"],height=3);self.listbox.pack(fill="x",pady=5)
         row=ttk.Frame(pages["Datenbanken"]);row.pack(fill="x")
         self.fields={}
@@ -166,6 +166,38 @@ class App:
         target=simpledialog.askstring("Offline-Identifikation","Explizite Quelladresse",parent=self.root)
         if not target:return
         self.safe(lambda:renault_kwp_id.match_index(raw,target.strip().upper(),load(p),self.fields["Gruppe"].get(),self.fields["Projekt"].get()))
+    def select_ddt_definition(self):
+        p=filedialog.askopenfilename(title="Lokale DDT-Definition",filetypes=[("DDT XML / ZIP","*.xml *.zip")])
+        if not p:return None
+        member=None
+        if p.lower().endswith(".zip"):
+            member=simpledialog.askstring("ZIP-Eintrag","Exakter XML-Eintrag im Archiv",parent=self.root)
+            if not member:return None
+        return p,member
+    def ddt_values(self):
+        selected=self.select_ddt_definition()
+        if not selected:return
+        def run():
+            c=ddt_offline.catalog(*selected)
+            raw=simpledialog.askstring("Offline-Dekodierung","Aufgezeichnete Antwort ohne Header, hex mit Leerzeichen (leer: nur Katalog)",parent=self.root)
+            if not raw:return c
+            kind=simpledialog.askstring("Herkunft","recorded oder simulation",parent=self.root)
+            if kind is None:return {"status":"cancelled"}
+            return ddt_offline.decode(c,raw.strip(),kind=kind.strip())
+        self.safe(run)
+    def ddt_fault(self):
+        selected=self.select_ddt_definition()
+        if not selected:return
+        field=simpledialog.askstring("DDT-Liste","Exaktes Feld (z. B. FirstDTC oder Status DTC)",parent=self.root)
+        if not field:return
+        code=simpledialog.askinteger("Originalwert","Dezimaler Rohwert",minvalue=0,maxvalue=65535,parent=self.root)
+        if code is None:return
+        self.safe(lambda:ddt_offline.dtc_lookup(*selected,field,code))
+    def project_coverage(self):
+        paths=filedialog.askopenfilenames(title="Lokale DDT-Indizes",filetypes=[("DDT XML / ZIP","*.xml *.zip")])
+        if not paths:return
+        seen={r["ecu"] for t in (self.obd_data or []) if t.get("protocol") in ("kwp_fast","kwp_slow") for r in t["records"] if r.get("status")=="ok" and "ecu" in r}
+        self.safe(lambda:project_inventory.build(paths,self.fields["Projekt"].get(),[{"address":a} for a in sorted(seen)]))
     def address_candidates(self):
         if not self.obd_data:
             messagebox.showinfo("JoDiag","Zuerst KWP-Aufzeichnung laden");return

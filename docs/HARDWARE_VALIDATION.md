@@ -58,3 +58,18 @@ All requests completed and protocol closed. Six additional generic
 PIDs read on real hardware. 15 numeric channels, about 23 seconds.
 No OEM identification read, targeted header, focused pacing, 5-baud,
 or catalyst diagnosis physically tested. See LAMBDA_DIAGNOSTICS.md.
+
+## 2026-12-19: physical target, STD_A and focused capture
+
+Release `1779b59`, stationary Clio, engine off. Adapter indicated 12.1 V.
+Targeted generic discovery returned only the selected ECU. Two separate
+STD_A identification reads completed FastInit, received valid short
+frames and closed successfully. Both identities matched the previously
+recorded identifier tuples, but neither exact software revision occurs
+in either of the two locally inspected DDT indexes. No OEM definition
+compatibility claim is made. Additional generic context reads (including
+fuel control status and O2 presence map) succeeded. Focused one-channel
+capture returned eight samples; mean request-start interval 0.359 s,
+maximum 0.422 s, approximately 2.78 samples/s. This is not oscilloscope
+bandwidth or a sensor response-time test. Raw identification frames and
+vehicle reports remain private.

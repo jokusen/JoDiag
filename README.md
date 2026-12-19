@@ -696,3 +696,26 @@ from the last successful discovery, supported live paths, already read
 PIDs, and knowledge cards. A data gap is not treated as a defect.
 It never starts vehicle communication. The plan is limited to the
 loaded recording; it does not assert a complete ECU inventory.
+
+### Local DDT offline measurement and fault definitions
+
+The database tab provides DDT-Messwertdefinitionen,
+DDT-Fehlercode nachschlagen and ECU-Projektabdeckung. The importer
+selects a single local XML or exact ZIP member, keeps a SHA-256 source
+fingerprint, and extracts only unique fixed 21xx response definitions
+(excluding identification/VIN). Initial numeric support is restricted to
+byte-aligned 8/16/24/32-bit scaled fields with explicit endian, unit and
+known scaling attributes. PyRen mod_ddt_data.py/mod_ddt_ecu.py were
+consulted locally for defaults and the (raw*step+offset)/divide formula.
+Bit-packed, repeated, ambiguous and unsupported layouts are skipped,
+not guessed. The decoder accepts an explicitly supplied reassembled
+response payload and provenance; no transport or live OEM request is
+implemented here. DTC lookup reads explicitly selected local DTC/status
+enumerations and preserves the original language and raw value. This
+is a candidate definition, not an actual fault memory observation.
+
+Project coverage combines local index candidates with observed KWP
+addresses, distinguishing database possibilities from ECU observations.
+No proprietary definitions, private logs or actual VINs are bundled.
+The recent physical Clio tests are documented in HARDWARE_VALIDATION.md;
+exact software versions remain unmatched in both local indexes.
