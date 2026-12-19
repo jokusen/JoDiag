@@ -30,7 +30,7 @@ from .history import list_reports,read as read_report,compare as compare_reports
 from . import ui_style
 from .ui_results import ResultView
 from .auto_vehicle_gui import AutoDialog
-from . import auto_vehicle, vin_links, icarsoft_history, icarsoft_vin_evidence
+from . import auto_vehicle, vin_links, icarsoft_history, icarsoft_vin_evidence, icarsoft_scn
 
 class App:
     def __init__(self,root):
@@ -117,7 +117,7 @@ class App:
             ("Datensatz vereinheitlichen",self.dataset_convert),("Datensatz öffnen",self.dataset_open),
             ("Datensatz-Regelprüfung",self.dataset_check),("OBD + Messgerät vergleichen",self.compare_measurement)])
         buttons("Werkstatt",[
-            ("iCarsoft-Bericht importieren",self.icarsoft_history_open),("iCarsoft-Berichte vergleichen",self.icarsoft_compare),("iCarsoft FIN-Protokoll prüfen",self.icarsoft_vin_review),("Werkstattakte anlegen",self.workshop_create),("Werkstattakte bearbeiten",self.workshop_edit),("Vorher / Nachher",self.workshop_compare),
+            ("iCarsoft-Bericht importieren",self.icarsoft_history_open),("iCarsoft-Berichte vergleichen",self.icarsoft_compare),("iCarsoft FIN-Protokoll prüfen",self.icarsoft_vin_review),("iCarsoft SCN-Kommunikation untersuchen",self.icarsoft_scn_open),("Werkstattakte anlegen",self.workshop_create),("Werkstattakte bearbeiten",self.workshop_edit),("Vorher / Nachher",self.workshop_compare),
             ("Diagnosebericht speichern",self.save_diagnostic_report),("Diagnosehistorie",self.history),("Bericht druckbar exportieren",self.print_report)])
         buttons("Fahrzeugsysteme",[
             ("Zoe / EV Messdaten",self.ev_data),("CanZE-Feldprotokoll",self.canze),("CanZE-Fahrprotokoll",self.canze_drive),
@@ -668,6 +668,16 @@ class App:
         if not b:return
         def run():
             r=icarsoft_history.compare(a,b)
+            self.obd_data=None;self.obd_source=None;self.series=[]
+            self.vehicle.set("");self.fields["Projekt"].delete(0,"end")
+            return r
+        self.safe(run)
+    def icarsoft_scn_open(self):
+        p=filedialog.askopenfilename(title="Privates Renault SCN-Protokoll",filetypes=[("Diagnoseprotokoll","*.bin")])
+        if not p:return
+        q=filedialog.askopenfilename(title="Zugehöriger Bericht (optional; Abbruch ohne FIN-Abgleich)",filetypes=[("Diagnosehistorie","*.log")])
+        def run():
+            r=icarsoft_scn.load(p,q or None)
             self.obd_data=None;self.obd_source=None;self.series=[]
             self.vehicle.set("");self.fields["Projekt"].delete(0,"end")
             return r
