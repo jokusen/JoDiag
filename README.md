@@ -1099,3 +1099,27 @@ established. OBDb data: CC BY-SA 4.0, attribution to
 adaptations. OBDb asks product developers to contact its maintainers
 before launch. Keep source data and derivatives separately licensed.
 The OBDb Zoe default signalset is not a verified Phase 1 configuration.
+
+### OBDb offline signal decoding
+
+Datenbanken / OBDb-Messwert offline prüfen loads a pinned external
+OBDb signalset and normalizes numeric fields and enumerations.
+Select exact request/response identifiers, a read selector, a
+reassembled response and explicit provenance. The positive response
+echo is removed before MSB-first bit extraction. Signed integer
+fields and source scaling are supported. Null thresholds are evaluated
+on the scaled value; range violations are flagged without clamping.
+Little-endian and unsupported formats are excluded, short payloads
+produce missing values, and unknown enumeration values remain unknown.
+The implementation is based on the public Pelican format and command
+handbook, not an independent hardware qualification:
+
+- https://pelican.clutch.engineering/handbook/obd/extended-pids/format
+- https://pelican.clutch.engineering/handbook/obd/extended-pids/command
+
+Special abbreviated headers and missing reply IDs are retained as
+unresolved metadata, not guessed CAN addresses. Source filters and
+session-related metadata are retained but not interpreted as
+compatibility or executed. No automatic request generation, adapter
+access or vehicle scan. Original OBDb data remain external under
+CC BY-SA 4.0, credited to https://github.com/OBDb.

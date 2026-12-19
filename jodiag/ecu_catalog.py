@@ -71,7 +71,7 @@ def obdb(path,*,scope,origin,revision,license_note):
     data=json.loads(raw)
     if not isinstance(data,dict) or not isinstance(data.get("commands"),list) or len(data["commands"])>MAX_ROWS:
         raise ValueError("Expected bounded OBDb v3 commands")
-    rows=[];skipped=Counter()
+    rows=[];skipped=Counter();unresolved=[]
     for i,c in enumerate(data["commands"],1):
         if not isinstance(c,dict):skipped["invalid_command"]+=1;continue
         cmd=c.get("cmd")
@@ -86,7 +86,15 @@ def obdb(path,*,scope,origin,revision,license_note):
             a,b=address(c.get("hdr")),address(c.get("rax"))
             if not (0x700<=int(a,16)<=0x7ff and 0x700<=int(b,16)<=0x7ff) or a==b:raise ValueError
         except ValueError:
-            skipped["unresolved_or_special_address"]+=1;continue
+            skipped["unresolved_or_special_address"]+=1
+            hdr,rax=c.get("hdr"),c.get("rax")
+            if isinstance(hdr,str) and re.fullmatch(r"[0-9A-Fa-f]{3,8}",hdr) and (rax is None or isinstance(rax,str) and re.fullmatch(r"[0-9A-Fa-f]{1,8}",rax)):
+                unresolved.append({"source_command_index":i,"header_raw":hdr,"reply_raw":rax,
+                    "selector_metadata":service+pid.upper(),
+                    "address_context_raw":{k:c[k] for k in ("pri","tst","proto","eax") if k in c},
+                    "reason":"missing_reply" if rax is None else "special_or_unresolved_header",
+                    "resolved":False})
+            continue
         sig=c.get("signals")
         if not isinstance(sig,list) or len(sig)>4096:
             skipped["invalid_signal_list"]+=1;continue
@@ -98,7 +106,7 @@ def obdb(path,*,scope,origin,revision,license_note):
         rows.append({"transport":"can","request":a,"response":b,"read_selector_metadata":service+pid.upper(),
                      "signal_ids":ids,"signal_count":len(ids),"source_command_index":i,
                      "scaling_verified":False})
-    return _result(meta,rows,skipped)
+    return {**_result(meta,rows,skipped),"unresolved_address_metadata":unresolved}
 
 def ddt(paths,project,*,scope,origin,revision,license_note):
     scope=_text(scope);origin=_text(origin,1024);revision=_text(revision);license_note=_text(license_note,1024)

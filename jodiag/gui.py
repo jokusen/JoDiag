@@ -30,7 +30,7 @@ from .history import list_reports,read as read_report,compare as compare_reports
 from . import ui_style
 from .ui_results import ResultView
 from .auto_vehicle_gui import AutoDialog
-from . import auto_vehicle, vin_links, icarsoft_history, icarsoft_vin_evidence, icarsoft_scn, ecu_catalog
+from . import auto_vehicle, vin_links, icarsoft_history, icarsoft_vin_evidence, icarsoft_scn, ecu_catalog, obdb_decode
 
 class App:
     def __init__(self,root):
@@ -125,7 +125,7 @@ class App:
             ("Autogas-CSV zuordnen",self.lpg_mapped),("J1939 / Nutzfahrzeuge offline",self.j1939_import),("UDS / KWP Antwort prüfen",self.payload_review)])
         buttons("Datenbanken",[
             ("Datenbank hinzufügen",self.add),("Übersetzungsabdeckung",self.audit),("ECU-Liste vergleichen",self.batch),
-            ("Renault-Projektübersicht",self.renault),("CanZE-Signalkatalog",self.signal_catalog),("Offene ECU-Referenzen prüfen",self.ecu_reference_review),("Hersteller-Fehlercode",self.oem_lookup),
+            ("Renault-Projektübersicht",self.renault),("CanZE-Signalkatalog",self.signal_catalog),("Offene ECU-Referenzen prüfen",self.ecu_reference_review),("OBDb-Messwert offline prüfen",self.obdb_payload_review),("Hersteller-Fehlercode",self.oem_lookup),
             ("Diagnosewissen",self.diagnostic_knowledge),("Lokales Fachwissen öffnen",self.local_knowledge_open)])
         buttons("Renault",[
             ("KWP-Adresskandidaten",self.address_candidates),("Renault Identifikation offline",self.renault_id_match),("DDT-Messwertdefinitionen",self.ddt_values),
@@ -671,6 +671,26 @@ class App:
             self.obd_data=None;self.obd_source=None;self.series=[]
             self.vehicle.set("");self.fields["Projekt"].delete(0,"end")
             return r
+        self.safe(run)
+    def obdb_payload_review(self):
+        ref=simpledialog.askstring("OBDb-Quelle","Quellen-ID: obdb_sae_j1979 oder obdb_zoe_default",parent=self.root)
+        if not ref:return
+        p=filedialog.askopenfilename(title="Lokale OBDb-Referenzdatei",filetypes=[("Signalset","*.json")])
+        if not p:return
+        def run():
+            profile=obdb_decode.load(p,ref.strip())
+            if not messagebox.askyesno("Offline-Messwert","Eine ausdrücklich zugeordnete Antwort dekodieren? Andernfalls nur Definitionen anzeigen.",parent=self.root):
+                return profile
+            fields=[]
+            for title in ("Anfrage-ID (hex)","Antwort-ID (hex)","Dienst und Kennung (hex, ohne Leerzeichen)","Vollständige positive oder negative Antwort (Hex-Bytes mit Leerzeichen)"):
+                value=simpledialog.askstring("Offline-Messwert",title,parent=self.root)
+                if value is None:return profile
+                fields.append(value.strip().upper())
+            kind=simpledialog.askstring("Datenherkunft","simulation oder recorded_payload",parent=self.root)
+            if kind is None:return profile
+            if not messagebox.askyesno("Zuordnung bestätigen","Quelle, Adresspaar und Antwort gehören zusammen? Keine Prüfung der ECU-Version oder Fahrzeugkompatibilität.",parent=self.root):
+                return profile
+            return obdb_decode.decode(profile,*fields,scope_confirmed=True,kind=kind.strip())
         self.safe(run)
     def ecu_reference_review(self):
         refs=ecu_catalog.references()
