@@ -30,7 +30,7 @@ from .history import list_reports,read as read_report,compare as compare_reports
 from . import ui_style
 from .ui_results import ResultView
 from .auto_vehicle_gui import AutoDialog
-from . import auto_vehicle, vin_links, icarsoft_history, icarsoft_vin_evidence, icarsoft_scn
+from . import auto_vehicle, vin_links, icarsoft_history, icarsoft_vin_evidence, icarsoft_scn, ecu_catalog
 
 class App:
     def __init__(self,root):
@@ -125,7 +125,7 @@ class App:
             ("Autogas-CSV zuordnen",self.lpg_mapped),("J1939 / Nutzfahrzeuge offline",self.j1939_import),("UDS / KWP Antwort prüfen",self.payload_review)])
         buttons("Datenbanken",[
             ("Datenbank hinzufügen",self.add),("Übersetzungsabdeckung",self.audit),("ECU-Liste vergleichen",self.batch),
-            ("Renault-Projektübersicht",self.renault),("CanZE-Signalkatalog",self.signal_catalog),("Hersteller-Fehlercode",self.oem_lookup),
+            ("Renault-Projektübersicht",self.renault),("CanZE-Signalkatalog",self.signal_catalog),("Offene ECU-Referenzen prüfen",self.ecu_reference_review),("Hersteller-Fehlercode",self.oem_lookup),
             ("Diagnosewissen",self.diagnostic_knowledge),("Lokales Fachwissen öffnen",self.local_knowledge_open)])
         buttons("Renault",[
             ("KWP-Adresskandidaten",self.address_candidates),("Renault Identifikation offline",self.renault_id_match),("DDT-Messwertdefinitionen",self.ddt_values),
@@ -671,6 +671,22 @@ class App:
             self.obd_data=None;self.obd_source=None;self.series=[]
             self.vehicle.set("");self.fields["Projekt"].delete(0,"end")
             return r
+        self.safe(run)
+    def ecu_reference_review(self):
+        refs=ecu_catalog.references()
+        ref=simpledialog.askstring("ECU-Referenz","Quellen-ID: "+", ".join(r["id"] for r in refs),parent=self.root)
+        if not ref:return
+        p=filedialog.askopenfilename(title="Lokale Referenzdatei (festgelegte Version)",filetypes=[("Referenzen","*.csv *.json"),("Alle Dateien","*")])
+        if not p:return
+        def run():
+            catalog=ecu_catalog.load_reference(p,ref.strip())
+            if messagebox.askyesno("Adressabgleich","Mit einem lokal ausgewerteten SCN-Protokoll vergleichen? Nur bestätigen, wenn die Quelle zur gewählten Fahrzeugvariante passt. Beim OBDb-Standardprofil ist die Variante nicht verifiziert.",parent=self.root):
+                q=filedialog.askopenfilename(title="SCN-Auswertung JSON",filetypes=[("SCN-Auswertung","*.json")])
+                if q:
+                    if Path(q).stat().st_size>ecu_catalog.MAX_BYTES:raise ValueError("SCN-Auswertung zu groß")
+                    report=json.loads(Path(q).read_text(encoding="utf-8"))
+                    return ecu_catalog.compare([catalog],ecu_catalog.observed_scn(report),scope=catalog["source"]["scope"],observation_kind="external_scn_report")
+            return catalog
         self.safe(run)
     def icarsoft_scn_open(self):
         p=filedialog.askopenfilename(title="Privates Renault SCN-Protokoll",filetypes=[("Diagnoseprotokoll","*.bin")])

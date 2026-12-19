@@ -1076,3 +1076,26 @@ reported separately. Timestamp units, full CAN wire framing and
 all other record semantics remain unverified. No automatic replay,
 ECU enrollment, hardware access, or diagnostic command execution.
 Only synthetic fixtures are included in the repository.
+
+### Source-separated ECU catalog and address review
+
+Datenbanken / Offene ECU-Referenzen prüfen imports a selected local
+file matching a pinned reference revision and SHA-256 from
+`jodiag/assets/reference_sources.json`. The catalog retains provenance,
+scope and license information. Optional SCN address comparison matches
+exact request/response pairs within the explicitly chosen source scope;
+names are candidates, not verified ECU software identities. Different
+scope catalogs cannot be merged. The program does not infer a CAN
+address from OBDb special headers, missing reply addresses or DDT
+logical addresses. OBDb metadata is limited to read selectors and
+signal IDs; no scaling decoder or live command execution is introduced.
+Local DDT index candidates can be normalized via the Python API.
+
+Reference files are obtained separately; their contents are not
+bundled in this MIT-licensed repository. CanZE program license is
+GPL-3.0-or-later; individual data rights are not independently
+established. OBDb data: CC BY-SA 4.0, attribution to
+[OBDb](https://github.com/OBDb), with share-alike for redistributed
+adaptations. OBDb asks product developers to contact its maintainers
+before launch. Keep source data and derivatives separately licensed.
+The OBDb Zoe default signalset is not a verified Phase 1 configuration.

@@ -1,0 +1,29 @@
+[
+  {
+    "id": "canze_zoe_phase1",
+    "kind": "canze_ecu",
+    "scope": "renault_zoe_phase1",
+    "revision": "e9554a6081187b034ff79d032e2eaeb94c1206b1",
+    "origin": "https://raw.githubusercontent.com/fesch/CanZE/e9554a6081187b034ff79d032e2eaeb94c1206b1/app/src/main/assets/ZOE/_Ecus.csv",
+    "sha256": "14cb495f84149c7e06a482c391e50d3f4e2f8c1742d3d2cc43d755dba55b691b",
+    "license_note": "CanZE LICENSE.md: program GPL-3.0-or-later; individual data rights not independently established. Keep file separate; do not redistribute."
+  },
+  {
+    "id": "obdb_zoe_default",
+    "kind": "obdb_signalset_v3",
+    "scope": "renault_zoe_obdb_default_unresolved",
+    "revision": "f02a4e9088ba3e3c0cd8a241d5494077556f765c",
+    "origin": "https://raw.githubusercontent.com/OBDb/Renault-ZOE/f02a4e9088ba3e3c0cd8a241d5494077556f765c/signalsets/v3/default.json",
+    "sha256": "9bdc6476aef4c5c09687e3b06ac74440438e18f7f8f218de0a45e14ee33326d9",
+    "license_note": "OBDb Renault-ZOE: CC BY-SA 4.0. Credit OBDb (https://github.com/OBDb); retain attribution and share-alike requirements for redistributed adaptations."
+  },
+  {
+    "id": "obdb_sae_j1979",
+    "kind": "obdb_signalset_v3",
+    "scope": "generic_sae_j1979",
+    "revision": "8d89d2f648d95a7ffc24d590ba15c3d71f0d14a6",
+    "origin": "https://raw.githubusercontent.com/OBDb/SAEJ1979/8d89d2f648d95a7ffc24d590ba15c3d71f0d14a6/signalsets/v3/default.json",
+    "sha256": "f348b155f222becf5a718358abb08304f45430a74e6937c4a80e21d5ff51b8f7",
+    "license_note": "OBDb SAEJ1979: CC BY-SA 4.0; credit OBDb (https://github.com/OBDb). Not a vehicle-specific profile."
+  }
+]
