@@ -1,0 +1,11 @@
+{
+  "source": "Synthetic CSV",
+  "kind": "simulation",
+  "calibration_status": "not_applicable",
+  "time_column": "ms",
+  "time_factor": 0.001,
+  "channels": {
+    "voltage": "V"
+  },
+  "delimiter": ";"
+}

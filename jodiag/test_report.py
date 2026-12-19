@@ -5,7 +5,7 @@ import hashlib
 import json
 from pathlib import Path
 import re
-from . import __version__, simulator, virtual_vehicle, virtual_sources, adapter_lab, combined_lab, kwp_lab, reference_lab, identity_lab, ddt_lab, renault_read_lab, multi_ecu_lab
+from . import __version__, simulator, virtual_vehicle, virtual_sources, adapter_lab, combined_lab, kwp_lab, reference_lab, identity_lab, ddt_lab, renault_read_lab, multi_ecu_lab, stream_lab
 
 SCHEMA="jodiag.test_report.v1"
 
@@ -20,7 +20,7 @@ def suite_id():
     return "communication-and-virtual-v1"
 
 def build():
-    rows=simulator.run_all()+virtual_vehicle.run_all()+virtual_sources.run_all()+adapter_lab.run_all()+combined_lab.run_all()+kwp_lab.run_all()+reference_lab.run_all()+identity_lab.run_all()+ddt_lab.run_all()+renault_read_lab.run_all()+multi_ecu_lab.run_all()
+    rows=simulator.run_all()+virtual_vehicle.run_all()+virtual_sources.run_all()+adapter_lab.run_all()+combined_lab.run_all()+kwp_lab.run_all()+reference_lab.run_all()+identity_lab.run_all()+ddt_lab.run_all()+renault_read_lab.run_all()+multi_ecu_lab.run_all()+stream_lab.run_all()
     return {"schema":SCHEMA,"kind":"simulation","created_utc":datetime.now(timezone.utc).isoformat(),
             "version":__version__,"source_sha256":fingerprint(),"suite":suite_id(),
             "scenarios":rows,"passed":sum(r["passed"] is True for r in rows),"total":len(rows),

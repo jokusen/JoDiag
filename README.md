@@ -794,3 +794,39 @@ Further source references:
 
 No manufacturer databases are bundled or fetched from unofficial
 archives. Exact missing revisions remain unverified.
+
+### Manufacturer-independent offline capture and evidence exchange
+
+- **candump-Aufzeichnung** imports timestamped classic CAN logs in
+  `(seconds) interface ID#hexbytes` format. CAN FD, remote/error
+  frames and unsupported formats are rejected, not silently discarded.
+  Inventory is per bus/ID. Explicitly selected response IDs can be
+  reassembled as normal-addressed ISO-TP. Sequence, gaps, missing
+  and overlapping frames are checked separately per ID. No request
+  pairing is inferred, and no live CAN traffic is generated.
+- **CAN-Signalprofil anwenden** uses local jodiag.signals.v1 definitions
+  with explicit manufacturer/variant/revision/source/bus association,
+  passive frame or explicit reassembled 61xx/62xxxx response prefix,
+  bit layout, signedness, scale, unit and invalid raw codes. Multi-byte
+  little-endian packed fields remain unsupported. Simulation profiles
+  cannot be used with recorded captures. Missing or short fields
+  remain missing; unobserved frames do not establish an expected
+  sampling cadence. An example profile is synthetic.
+- **Messgeräte-CSV importieren** maps explicit columns, decimal-point
+  numbers, delimiter and time unit (s, ms, us) into the proposed
+  jodiag.measure.v1 exchange format. A local JSON export can then be
+  opened in the existing manually aligned OBD comparison. This is
+  external-file integration, not native JoMeasure firmware support,
+  electrical qualification or verified synchronization.
+- **Privates Belegpaket erstellen / Belegpaket prüfen** produces a
+  local ZIP with explicitly selected files and a SHA-256 manifest.
+  Verification checks content, names, size and completeness; no
+  extraction, overwrite or upload. The package is unencrypted and
+  must stay in private storage. This is an interchange candidate for
+  JoData, not evidence that JoData imported, encrypted, backed up or
+  externally restored the data. Existing JoData queue is unchanged.
+
+Six new synthetic stream scenarios cover interleaved responses,
+sequence errors, incomplete data, timeout and independent buses.
+The existing live read paths and Renault exact-identity gate are
+unchanged. No additional manufacturer's live support is claimed.

@@ -23,7 +23,7 @@ from .multi_chart import MultiChart
 from .dtc_info import summarize as summarize_dtc
 from .reports import build as build_report, save as save_report
 from . import ev, measure_import, canze_log, canze_data
-from . import canze_catalog, oem_dtc, quality, test_report, renault_decode, ddt_address, lambda_review, knowledge, measure_compare, workshop, reference_profiles, renault_kwp_id, inspection_plan, ddt_offline, project_inventory, ddt_terms, ddt_fault_response, ecu_inspection, renault_reads, ddt_compare
+from . import canze_catalog, oem_dtc, quality, test_report, renault_decode, ddt_address, lambda_review, knowledge, measure_compare, workshop, reference_profiles, renault_kwp_id, inspection_plan, ddt_offline, project_inventory, ddt_terms, ddt_fault_response, ecu_inspection, renault_reads, ddt_compare, can_stream, signal_profiles, evidence_bundle, measure_csv
 from .assistant import plan as diagnosis_plan
 from .print_report import save_html
 from .history import list_reports,read as read_report,compare as compare_reports
@@ -59,14 +59,14 @@ class App:
                 self.actions[label]=button
         buttons(pages["Diagnose"],[
             ("Verbinden / prüfen",self.connect),("OBD-Protokoll importieren",self.obd),
-            ("CAN-Protokoll importieren",self.can),("Live-Aufzeichnung öffnen",self.recording),
+            ("CAN-Protokoll importieren",self.can),("candump-Aufzeichnung",self.can_stream_import),("Live-Aufzeichnung öffnen",self.recording),
             ("Fehlercodes erklären",self.dtc),("Diagnoseassistent",self.diagnosis_assistant),("Prüfplan aus Aufzeichnung",self.inspection_plan),
             ("Diagnosebericht speichern",self.save_diagnostic_report),("Diagnosehistorie",self.history),
             ("Bericht druckbar exportieren",self.print_report),("Schnittstellen",lambda:self.show(profiles())),
             ("Werkstattakte anlegen",self.workshop_create),("Werkstattakte bearbeiten",self.workshop_edit),("Vorher / Nachher",self.workshop_compare)])
         buttons(pages["Messwerte"],[
             ("Messwertverlauf",self.chart),("Messwertvergleich",self.multi_chart),
-            ("Messwertprüfung",self.check_measurements),("Sollwertprofil prüfen",self.reference_check),("Lambda-Auswertung",self.lambda_analysis),("JoMeasure-Datei",self.measure_data),("OBD + Messgerät vergleichen",self.compare_measurement)])
+            ("Messwertprüfung",self.check_measurements),("Sollwertprofil prüfen",self.reference_check),("Lambda-Auswertung",self.lambda_analysis),("JoMeasure-Datei",self.measure_data),("Messgeräte-CSV importieren",self.measure_csv_import),("CAN-Signalprofil anwenden",self.signal_profile_import),("OBD + Messgerät vergleichen",self.compare_measurement)])
         buttons(pages["Fahrzeugsysteme"],[
             ("Zoe / EV Messdaten",self.ev_data),("CanZE-Feldprotokoll",self.canze),
             ("CanZE-Fahrprotokoll",self.canze_drive),("Renault Offline-Dekodierung",self.decode_renault),
@@ -88,7 +88,7 @@ class App:
         ttk.Button(row,text="Vergleichen",command=self.match).grid(row=1,column=6)
         buttons(pages["QualityLab"],[
             ("Diagnose-Simulation (offline)",self.simulate),("Testbericht speichern",self.save_test_report),
-            ("Testberichte vergleichen",self.compare_test_reports)])
+            ("Testberichte vergleichen",self.compare_test_reports),("Privates Belegpaket erstellen",self.evidence_create),("Belegpaket prüfen",self.evidence_verify)])
         self.status=tk.StringVar(value="Keine Daten geladen")
         ttk.Label(f,textvariable=self.status).pack(anchor="w")
         panel=ttk.Frame(f);panel.pack(fill="both",expand=True,pady=8)
@@ -206,6 +206,70 @@ class App:
         kind=simpledialog.askstring("Herkunft","recorded oder simulation",parent=self.root)
         if kind is None:return
         self.safe(lambda:ddt_fault_response.decode(*selected,raw.strip(),kind=kind.strip()))
+    def select_stream(self):
+        p=filedialog.askopenfilename(title="Klassisches candump-Protokoll",filetypes=[("CAN-Aufzeichnung","*.log *.txt"),("Alle Dateien","*")])
+        if not p:return None
+        kind=simpledialog.askstring("Datenherkunft","recorded oder simulation",parent=self.root)
+        if kind is None:return None
+        return can_stream.load(p,kind=kind.strip())
+    def can_stream_import(self):
+        def run():
+            s=self.select_stream()
+            if s is None:return {"status":"cancelled"}
+            result=can_stream.inventory(s)
+            self.show(result)
+            bus=simpledialog.askstring("ISO-TP optional","Busname (leer: nur Inventar)",parent=self.root)
+            if not bus:return result
+            ids=simpledialog.askstring("Antwort-IDs","Explizite CAN-Antwort-IDs, Komma getrennt",parent=self.root)
+            if not ids:return result
+            return can_stream.responses(s,bus.strip(),[x.strip().upper() for x in ids.split(",") if x.strip()])
+        self.safe(run)
+    def signal_profile_import(self):
+        def run():
+            p=filedialog.askopenfilename(title="Lokales CAN-Signalprofil",filetypes=[("JSON","*.json")])
+            if not p:return {"status":"cancelled"}
+            profile=signal_profiles.load(p)
+            s=self.select_stream()
+            if s is None:return {"status":"cancelled"}
+            ok=messagebox.askyesno("Geltungsbereich",str({k:profile[k] for k in ("manufacturer","variant","revision","source","bus")})+"\nZuordnung manuell bestätigt?",parent=self.root)
+            if not ok:return {"status":"cancelled"}
+            ids=sorted({x["id"] for x in profile["signals"] if x["prefix"] is not None})
+            r=can_stream.responses(s,profile["bus"],ids) if ids else None
+            self.series,result=signal_profiles.decode(profile,s,scope_confirmed=True,reassembled=r)
+            self.obd_data=None;self.obd_source=None
+            if r is not None:result["transport_issues"]=r["issues"]
+            return result
+        self.safe(run)
+    def measure_csv_import(self):
+        def run():
+            p=filedialog.askopenfilename(title="Messgeräte-CSV",filetypes=[("CSV","*.csv")])
+            if not p:return {"status":"cancelled"}
+            q=filedialog.askopenfilename(title="Explizite Spalten-/Einheitenzuordnung",filetypes=[("JSON","*.json")])
+            if not q:return {"status":"cancelled"}
+            if Path(q).stat().st_size>65536:raise ValueError("Mapping zu groß")
+            mapping=json.loads(Path(q).read_text(encoding="utf-8-sig"))
+            d=measure_csv.convert(p,**mapping)
+            self.series=measure_import.series(d);self.obd_data=None;self.obd_source=None
+            result=measure_import.analyze(d)
+            if messagebox.askyesno("Messdatenaustausch","In lokale JoDiag-Messdatei umwandeln, z. B. für OBD-Vergleich?",parent=self.root):
+                dest=filedialog.asksaveasfilename(defaultextension=".json",filetypes=[("Messdaten JSON","*.json")])
+                if dest:
+                    raw=json.dumps(d,ensure_ascii=False,allow_nan=False,separators=(",",":"))
+                    if len(raw.encode("utf-8"))>16*1024*1024:raise ValueError("Ausgabe zu groß")
+                    with Path(dest).open("x",encoding="utf-8") as f:f.write(raw)
+                    result["local_export"]=dest
+            return result
+        self.safe(run)
+    def evidence_create(self):
+        paths=filedialog.askopenfilenames(title="Private Belegdateien auswählen")
+        if not paths:return
+        p=filedialog.asksaveasfilename(title="Neues privates ZIP",defaultextension=".zip",filetypes=[("ZIP","*.zip")])
+        if not p:return
+        ok=messagebox.askyesno("Privates Archiv","Ausgewählte Dateien lokal als unverschlüsseltes ZIP sichern? Keine Cloud-Übertragung.",parent=self.root)
+        if ok:self.safe(lambda:evidence_bundle.create(p,paths,confirmed=True))
+    def evidence_verify(self):
+        p=filedialog.askopenfilename(title="Privates Belegpaket",filetypes=[("ZIP","*.zip")])
+        if p:self.safe(lambda:evidence_bundle.verify(p))
     def ddt_sources_compare(self):
         paths=filedialog.askopenfilenames(title="Lokale DDT-Indizes",filetypes=[("DDT XML / ZIP","*.xml *.zip")])
         if not paths:return
