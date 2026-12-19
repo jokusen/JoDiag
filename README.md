@@ -919,3 +919,33 @@ Out-of-range/reserved values remain missing. This is a limited passive
 decoder, not a complete SAE catalog, ISOBUS implementation, live
 qualification or a manufacturer-specific component specification.
 QualityLab includes a synthetic industrial warmup with missing values.
+
+### Automatic vehicle identification (experimental)
+
+The primary Start-page action **Fahrzeug automatisch erkennen** opens
+a compact serial-adapter dialog. A unique vLinker/known USB chipset
+candidate is preselected (the port must be checked); otherwise select
+a port manually. Press Erkennen to confirm the parked, ignition-on,
+engine-off vehicle. There is no vehicle access on opening the dialog.
+Adapter supply indication must be 11.8–15.0 V before vehicle requests.
+The ELM adapter searches for an OBD protocol using a standard 0100
+read. Only KWP2000 and ISO 15765-4 CAN (11/29 bit) replies are currently
+interpreted. A single 0902 VIN read is attempted; CAN ISO-TP and
+numbered KWP fragments are checked for length, sequence/source and,
+where present, checksum. Conflicting VINs, malformed/incomplete data,
+and unknown responses do not establish an identity. There is no
+retry, OEM VIN fallback, coding, actuator command or automatic full
+ECU scan. The session is closed using ATPC. Physical testing is pending.
+Reference: https://www.scandoc.org/en/develop/elm327.html and
+https://m0agx.eu/reading-obd2-data-without-elm327-part-2-k-line.html
+
+The 17-character VIN is shown locally, not sent to an Internet service.
+An exact known VIN or explicitly confirmed private VIN-to-vehicle
+association selects an existing fleet entry. On first recognition,
+a previously selected vehicle can be linked after checking the actual
+VIN at the vehicle; private/vin-links.json is not tracked by Git.
+Unknown VINs do not magically establish model, engine or year.
+Existing displayed diagnostic data is cleared on new identity result to
+avoid carrying measurements from a different vehicle. Original saved
+recordings are unchanged. Standard VIN availability varies by vehicle,
+particularly older models. The new path is only simulated so far.

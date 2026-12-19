@@ -1,0 +1,59 @@
+"""One-purpose identification dialog, no bus activity until explicit confirmation."""
+import tkinter as tk
+from tkinter import ttk,messagebox
+import queue
+import threading
+from . import auto_vehicle
+from .live_run import BAUDS
+
+class AutoDialog:
+    def __init__(self,parent,on_result):
+        self.parent=parent;self.on_result=on_result
+        self.window=tk.Toplevel(parent);self.window.title("JoDiag | Fahrzeug automatisch erkennen")
+        self.window.transient(parent);self.window.grab_set()
+        self.window.protocol("WM_DELETE_WINDOW",self.close)
+        self.worker=None;self.events=queue.Queue();self.stop=threading.Event()
+        box=ttk.Frame(self.window,padding=18);box.pack(fill="both",expand=True)
+        ttk.Label(box,text="Fahrzeug automatisch erkennen",style="Title.TLabel").pack(anchor="w")
+        ttk.Label(box,text="Fahrzeug steht sicher, Zündung an, Motor aus. Nur lesende Standard-OBD-Abfragen.",wraplength=550).pack(anchor="w",pady=(5,12))
+        self.rows=auto_vehicle.ports()
+        ttk.Label(box,text="Serieller USB-Adapter (Port prüfen)").pack(anchor="w")
+        self.port=ttk.Combobox(box,values=[r["port"] for r in self.rows],width=35)
+        self.port.pack(fill="x");self.port.set(auto_vehicle.preferred_port(self.rows) or "")
+        ttk.Label(box,text="Baudrate").pack(anchor="w",pady=(8,0))
+        self.baud=ttk.Combobox(box,values=BAUDS,state="readonly");self.baud.set("115200");self.baud.pack(fill="x")
+        self.status=tk.StringVar(value="Bereit. Keine Fahrzeugabfragen gesendet.")
+        ttk.Label(box,textvariable=self.status,wraplength=550).pack(anchor="w",pady=12)
+        row=ttk.Frame(box);row.pack(fill="x")
+        self.run_button=ttk.Button(row,text="Erkennen (Stillstand bestätigt)",style="Primary.TButton",command=self.start)
+        self.run_button.pack(side="left")
+        self.cancel_button=ttk.Button(row,text="Abbrechen",command=self.close);self.cancel_button.pack(side="right")
+        self.poll_id=self.window.after(100,self.poll)
+    def start(self):
+        if self.worker is not None:return
+        port=self.port.get().strip()
+        try:baud=int(self.baud.get())
+        except ValueError:baud=0
+        if not port or baud not in BAUDS:
+            self.status.set("Bitte Adapter-Port und Baudrate auswählen.");return
+        self.run_button.configure(state="disabled");self.port.configure(state="disabled");self.baud.configure(state="disabled")
+        self.status.set("Adapter und Spannung werden geprüft …")
+        def run():
+            try:self.events.put(("done",auto_vehicle.identify(port,baud,confirmed=True,cancelled=self.stop.is_set,notify=lambda s:self.events.put(("progress",s)))))
+            except Exception as exc:self.events.put(("error",str(exc)))
+        self.worker=threading.Thread(target=run,daemon=False);self.worker.start()
+    def close(self):
+        if self.worker is not None:
+            self.stop.set();self.status.set("Abbruch angefordert – Sitzung wird beendet.");return
+        self.window.after_cancel(self.poll_id);self.window.destroy()
+    def poll(self):
+        self.poll_id=self.window.after(100,self.poll)
+        while True:
+            try:kind,data=self.events.get_nowait()
+            except queue.Empty:return
+            if kind=="progress":self.status.set(data);continue
+            self.worker=None
+            self.close()
+            if kind=="error":messagebox.showerror("Fahrzeugerkennung",data,parent=self.parent)
+            else:self.on_result(data)
+            return

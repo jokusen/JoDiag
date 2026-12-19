@@ -29,6 +29,8 @@ from .print_report import save_html
 from .history import list_reports,read as read_report,compare as compare_reports
 from . import ui_style
 from .ui_results import ResultView
+from .auto_vehicle_gui import AutoDialog
+from . import auto_vehicle, vin_links
 
 class App:
     def __init__(self,root):
@@ -60,7 +62,7 @@ class App:
         self.page_desc=tk.StringVar(value=self.descriptions["Start"])
         ttk.Label(titlebox,textvariable=self.page_title,style="Title.TLabel").pack(anchor="w")
         ttk.Label(titlebox,textvariable=self.page_desc,style="Subtle.TLabel",wraplength=680).pack(anchor="w",pady=(1,5))
-        ttk.Button(top,text="Verbinden / prüfen",style="Primary.TButton",command=self.connect).pack(side="right",anchor="n",padx=(8,0))
+        ttk.Button(top,text="Fahrzeug automatisch erkennen",style="Primary.TButton",command=self.auto_identify).pack(side="right",anchor="n",padx=(8,0))
         fleetbar=ttk.Frame(f,style="Card.TFrame",padding=(10,8));fleetbar.pack(fill="x",pady=(6,8))
         ttk.Label(fleetbar,text="Fahrzeug",style="Card.TLabel").pack(side="left",padx=(0,8))
         self.vehicle=ttk.Combobox(fleetbar,state="readonly",width=28)
@@ -89,7 +91,7 @@ class App:
                 page.columnconfigure(i%3,weight=1)
                 self.actions[label]=button;self.action_pages[label]=name
         buttons("Start",[
-            ("Aufzeichnung öffnen",self.recording),("Geführten Prüfplan erstellen",self.guided_diagnosis),
+            ("Fahrzeug automatisch erkennen",self.auto_identify),("Aufzeichnung öffnen",self.recording),("Geführten Prüfplan erstellen",self.guided_diagnosis),
             ("Neuen Werkstattauftrag anlegen",self.workshop_create),("Messwerte ansehen",self.multi_chart),
             ("Diagnosewissen ansehen",self.diagnostic_knowledge),("Offline-Simulation starten",self.simulate)])
         buttons("Diagnose",[
@@ -607,6 +609,34 @@ class App:
     def can(self):
         p=filedialog.askopenfilename(filetypes=[("CAN JSON","*.json")])
         if p:self.safe(lambda:self.read_obd(p,import_can))
+    def auto_identify(self):
+        try:AutoDialog(self.root,self.accept_identity)
+        except Exception as exc:messagebox.showerror("Fahrzeugerkennung",str(exc),parent=self.root)
+    def accept_identity(self,result):
+        if result.get("status")=="cancelled":return
+        try:
+            # Do not silently carry a prior vehicle's measurement data into a new identity.
+            previous=self.vehicle.current()
+            self.obd_data=None;self.obd_source=None;self.series=[];self.vehicle.set("")
+            match=auto_vehicle.match_vehicle(result,self.vehicles,vin_links.load())
+            if match["status"]=="local_match":
+                i=next(i for i,v in enumerate(self.vehicles) if v["id"]==match["vehicle"]["id"])
+                self.vehicle.current(i)
+            elif match["status"]=="unknown_vin" and 0<=previous<len(self.vehicles):
+                candidate=self.vehicles[previous]
+                if messagebox.askyesno("FIN privat zuordnen",f"FIN {result['vin']} dem zuvor ausgewählten Fahrzeug {candidate['name']} zuordnen? Nur bestätigen, wenn die FIN am Fahrzeug geprüft wurde.",parent=self.root):
+                    if candidate.get("vin") not in (None,"",result["vin"]):raise ValueError("FIN widerspricht Fahrzeugliste")
+                    vin_links.link(result["vin"],candidate["id"],confirmed=True)
+                    self.vehicle.current(previous)
+                    match=auto_vehicle.match_vehicle(result,self.vehicles,vin_links.load())
+            i=self.vehicle.current()
+            if i>=0:
+                self.fields["Projekt"].delete(0,"end");self.fields["Projekt"].insert(0,self.vehicles[i].get("project") or "")
+            else:self.fields["Projekt"].delete(0,"end")
+            result={**result,"Lokale Zuordnung":match,"Hinweis":"FIN aus Steuergerät; Modell nur aus bestätigter lokaler Zuordnung. Kein vollständiger Steuergerätescan, keine Cloud-Abfrage."}
+            self.show(result)
+        except Exception as exc:
+            self.show(result);messagebox.showerror("FIN-Zuordnung",str(exc),parent=self.root)
     def connect(self):
         ConnectDialog(self.root,self.accept_recording)
     def accept_recording(self,rows):
