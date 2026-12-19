@@ -413,8 +413,8 @@ Only named, unit-bearing metadata candidates for passive and paired
 read-data fields are exposed; session control, clearing and programming
 definitions are excluded, as are virtual fields. The original source
 file and its SHA-256 are identified; ambiguity and skipped rows are
-reported. No commands, scaling, live OEM compatibility or actual
-installed ECU identity are established. Catalogs remain local.
+reported. No request commands, live OEM compatibility or actual
+installed ECU identity are established. Numeric scaling remains source-defined. Catalogs remain local.
 The Python matching helper compares exact SID/name/unit metadata;
 it is not a decoder.
 
@@ -453,3 +453,39 @@ The Linux GitHub workflow now runs GUI tests under Xvfb and publishes
 synthetic simulation JSON artifacts with 14-day retention. Private
 vehicle reports and user catalogs are not included. Native JoMeasure
 export and OEM live diagnosis are still pending.
+
+### Offline Renault decoder, adapter quality and diagnosis workspace
+
+**Renault Offline-Dekodierung** takes an explicitly selected CanZE CSV,
+variant and local `jodiag.renault.payloads.v1` JSON recording. The input
+contains `variant`, `kind` (simulation or recorded), `source`, and
+`samples` with `time_s`, CAN `id`, `kind` (passive or
+reassembled_read_response) and space-separated hex `payload`.
+Passive inputs must be classic CAN (up to 8 bytes); already reassembled
+read replies must include their response service/identifier prefix.
+No CAN requests are constructed or sent. No automatic ECU identity
+or ISO-TP reassembly is assumed for this input format.
+
+Numeric decoding follows the selected source's MSB-first inclusive bit
+positions, signed/unsigned field flag and (raw - offset) * resolution.
+The upstream all-ones unavailable rule (width >= 5) is retained.
+Short payloads, ambiguous definitions and unsupported types are not
+silently converted into readings. Source revision e9554a6:
+https://github.com/fesch/CanZE/blob/e9554a6081187b034ff79d032e2eaeb94c1206b1/app/src/main/java/lu/fisch/canze/actors/Message.java
+and Field.java/MainActivity.java referenced above.
+No actual Zoe recordings or cross-tool measured reference values are
+qualified; upstream definition files were tested with synthetic bytes.
+
+The common workspace is now organized into five tabs: Diagnose,
+Messwerte, Fahrzeugsysteme, Datenbanken and QualityLab. Existing import
+and report functions remain available. **Diagnoseassistent** uses
+loaded OBD observations to present communication problems, known
+generic checks, missing measurements and unknown-code follow-ups.
+It does not declare components defective or execute any diagnostic
+commands. No OBD capture means no inferred fault-free state.
+
+QualityLab includes six additional simulated adapter cases:
+fragmented and bytewise replies, unavailable voltage, malformed
+voltage, oversized response and disconnect. All use the actual
+adapter-only probe; the combined report suite now has 22 scenarios.
+These are generic synthetic traits, not verified products.

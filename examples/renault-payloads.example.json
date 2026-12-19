@@ -1,0 +1,9 @@
+{
+  "schema": "jodiag.renault.payloads.v1",
+  "variant": "Q210",
+  "kind": "simulation",
+  "source": "Synthetic format illustration; not an actual vehicle recording",
+  "samples": [
+    {"time_s": 0, "id": "130", "kind": "passive", "payload": "14 FE FF 00 00 00 00 00"}
+  ]
+}

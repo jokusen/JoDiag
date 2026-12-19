@@ -45,12 +45,14 @@ def load(path,variant):
             skipped["non_numeric_or_unnamed"]+=1;continue
         signal=(sid or (f"{frame:x}.{response}.{lo}" if response else f"{frame:x}.{lo}")).lower()
         rows.append({"sid":signal,"name":name,"unit":unit,"line":i,"kind":"read_definition" if request else "passive_definition",
-                     "variant":variant})
+                     "variant":variant, "frame_id":f"{frame:X}", "response_prefix":response.upper(),
+                     "start_bit":lo,"end_bit":hi,"resolution":resolution,"offset":zero,
+                     "field_type":mask&0x700,"decimals":precision})
     counts=Counter(r["sid"] for r in rows)
     return {"schema":"jodiag.canze.catalog.v1","variant":variant,"source":p.name,"sha256":hashlib.sha256(raw).hexdigest(),
             "format_reference_revision":REVISION,"definitions":rows,"skipped":dict(skipped),
             "ambiguous_sids":sorted(k for k,v in counts.items() if v>1),
-            "note":"Metadata candidates only; actual frames, scaling, ECU revision and compatibility not verified."}
+            "note":"Metadata candidates only; actual frames, ECU revision and compatibility not verified. Scaling is source-defined."}
 
 def match(catalog,logged):
     groups={}

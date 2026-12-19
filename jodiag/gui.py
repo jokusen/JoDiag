@@ -23,7 +23,8 @@ from .multi_chart import MultiChart
 from .dtc_info import summarize as summarize_dtc
 from .reports import build as build_report, save as save_report
 from . import ev, measure_import, canze_log, canze_data
-from . import canze_catalog, oem_dtc, quality, test_report
+from . import canze_catalog, oem_dtc, quality, test_report, renault_decode
+from .assistant import plan as diagnosis_plan
 from .print_report import save_html
 from .history import list_reports,read as read_report,compare as compare_reports
 
@@ -40,53 +41,53 @@ class App:
         f=ttk.Frame(root,padding=12); f.pack(fill="both",expand=True)
         ttk.Label(f,text="JoDiag | Datenbank & Messwerte",font=("TkDefaultFont",16,"bold")).pack(anchor="w")
         ttk.Label(f,text="Lokale Auswertung | Experimentelle Leseverbindung separat | Keine Codierung").pack(anchor="w",pady=6)
-        row=ttk.Frame(f);row.pack(fill="x")
-        ttk.Button(row,text="Datenbank hinzufügen",command=self.add).pack(side="left")
-        ttk.Button(row,text="Übersetzungsabdeckung",command=self.audit).pack(side="left")
-        ttk.Button(row,text="RDKS-Archiv importieren",command=self.rdks).pack(side="left")
-        ttk.Button(row,text="OBD-Protokoll importieren",command=self.obd).pack(side="left")
-        ttk.Button(row,text="ECU-Liste vergleichen",command=self.batch).pack(side="left")
         fleetbar=ttk.Frame(f);fleetbar.pack(fill="x",pady=4)
         ttk.Button(fleetbar,text="Fahrzeugliste laden",command=self.fleet).pack(side="left")
         self.vehicle=ttk.Combobox(fleetbar,state="readonly",width=48)
-        self.vehicle.pack(side="left",padx=4)
+        self.vehicle.pack(side="left",padx=4,fill="x",expand=True)
         self.vehicle.bind("<<ComboboxSelected>>",self.select_vehicle)
-        ttk.Button(fleetbar,text="Autogas-CSV auswerten",command=self.lpg).pack(side="left")
-        extra=ttk.Frame(f);extra.pack(fill="x",pady=4)
-        ttk.Button(extra,text="CAN-Protokoll importieren",command=self.can).pack(side="left")
-        ttk.Button(extra,text="Live-Aufzeichnung öffnen",command=self.recording).pack(side="left")
-        ttk.Button(extra,text="Messwertverlauf",command=self.chart).pack(side="left")
-        ttk.Button(extra,text="Verbinden / prüfen",command=self.connect).pack(side="left")
-        ttk.Button(extra,text="Schnittstellen",command=lambda:self.show(profiles())).pack(side="left")
-        reports=ttk.Frame(f);reports.pack(fill="x",pady=4)
-        ttk.Button(reports,text="Fehlercodes erklären",command=self.dtc).pack(side="left")
-        ttk.Button(reports,text="Diagnosebericht speichern",command=self.save_diagnostic_report).pack(side="left")
-        ttk.Button(reports,text="Diagnosehistorie",command=self.history).pack(side="left")
-        ttk.Button(reports,text="Messwertvergleich",command=self.multi_chart).pack(side="left")
-        specialized=ttk.Frame(f);specialized.pack(fill="x",pady=4)
-        ttk.Button(specialized,text="Renault-Projektübersicht",command=self.renault).pack(side="left")
-        ttk.Button(specialized,text="Autogas-CSV zuordnen",command=self.lpg_mapped).pack(side="left")
-        sources=ttk.Frame(f);sources.pack(fill="x",pady=4)
-        ttk.Button(sources,text="Zoe / EV Messdaten",command=self.ev_data).pack(side="left")
-        ttk.Button(sources,text="JoMeasure-Datei",command=self.measure_data).pack(side="left")
-        ttk.Button(sources,text="Bericht druckbar exportieren",command=self.print_report).pack(side="left")
-        testbar=ttk.Frame(f);testbar.pack(fill="x",pady=4)
-        ttk.Button(testbar,text="CanZE-Feldprotokoll",command=self.canze).pack(side="left")
-        ttk.Button(testbar,text="CanZE-Fahrprotokoll",command=self.canze_drive).pack(side="left")
-        ttk.Button(testbar,text="Diagnose-Simulation (offline)",command=self.simulate).pack(side="left")
-        lab=ttk.Frame(f);lab.pack(fill="x",pady=4)
-        ttk.Button(lab,text="CanZE-Signalkatalog",command=self.signal_catalog).pack(side="left")
-        ttk.Button(lab,text="Messwertprüfung",command=self.check_measurements).pack(side="left")
-        ttk.Button(lab,text="Hersteller-Fehlercode",command=self.oem_lookup).pack(side="left")
-        ttk.Button(lab,text="Testbericht speichern",command=self.save_test_report).pack(side="left")
-        ttk.Button(lab,text="Testberichte vergleichen",command=self.compare_test_reports).pack(side="left")
-        self.listbox=tk.Listbox(f,height=4);self.listbox.pack(fill="x",pady=5)
-        row=ttk.Frame(f);row.pack(fill="x")
+        self.tabs=ttk.Notebook(f);self.tabs.pack(fill="x",pady=6)
+        pages={}
+        for name in ("Diagnose","Messwerte","Fahrzeugsysteme","Datenbanken","QualityLab"):
+            page=ttk.Frame(self.tabs,padding=8);self.tabs.add(page,text=name);pages[name]=page
+        self.actions={}
+        def buttons(page,items):
+            for i,(label,action) in enumerate(items):
+                button=ttk.Button(page,text=label,command=action)
+                button.grid(row=i//3,column=i%3,sticky="ew",padx=3,pady=3)
+                page.columnconfigure(i%3,weight=1)
+                self.actions[label]=button
+        buttons(pages["Diagnose"],[
+            ("Verbinden / prüfen",self.connect),("OBD-Protokoll importieren",self.obd),
+            ("CAN-Protokoll importieren",self.can),("Live-Aufzeichnung öffnen",self.recording),
+            ("Fehlercodes erklären",self.dtc),("Diagnoseassistent",self.diagnosis_assistant),
+            ("Diagnosebericht speichern",self.save_diagnostic_report),("Diagnosehistorie",self.history),
+            ("Bericht druckbar exportieren",self.print_report),("Schnittstellen",lambda:self.show(profiles()))])
+        buttons(pages["Messwerte"],[
+            ("Messwertverlauf",self.chart),("Messwertvergleich",self.multi_chart),
+            ("Messwertprüfung",self.check_measurements),("JoMeasure-Datei",self.measure_data)])
+        buttons(pages["Fahrzeugsysteme"],[
+            ("Zoe / EV Messdaten",self.ev_data),("CanZE-Feldprotokoll",self.canze),
+            ("CanZE-Fahrprotokoll",self.canze_drive),("Renault Offline-Dekodierung",self.decode_renault),
+            ("RDKS-Archiv importieren",self.rdks),("Autogas-CSV auswerten",self.lpg),
+            ("Autogas-CSV zuordnen",self.lpg_mapped)])
+        db=ttk.Frame(pages["Datenbanken"]);db.pack(fill="x")
+        buttons(db,[("Datenbank hinzufügen",self.add),("Übersetzungsabdeckung",self.audit),
+            ("ECU-Liste vergleichen",self.batch),("Renault-Projektübersicht",self.renault),
+            ("CanZE-Signalkatalog",self.signal_catalog),("Hersteller-Fehlercode",self.oem_lookup)])
+        self.listbox=tk.Listbox(pages["Datenbanken"],height=3);self.listbox.pack(fill="x",pady=5)
+        row=ttk.Frame(pages["Datenbanken"]);row.pack(fill="x")
         self.fields={}
-        for name,default in [("Projekt","x65"),("Gruppe","Injection"),("Diag",""),("Supplier",""),("Soft",""),("Version","")]:
-            ttk.Label(row,text=name).pack(side="left")
-            ent=ttk.Entry(row,width=10);ent.insert(0,default);ent.pack(side="left",padx=3);self.fields[name]=ent
-        ttk.Button(row,text="Vergleichen",command=self.match).pack(side="left")
+        for i,(name,default) in enumerate([("Projekt","x65"),("Gruppe","Injection"),("Diag",""),("Supplier",""),("Soft",""),("Version","")]):
+            ttk.Label(row,text=name).grid(row=0,column=i,sticky="w")
+            ent=ttk.Entry(row,width=10);ent.insert(0,default);ent.grid(row=1,column=i,sticky="ew",padx=3);self.fields[name]=ent
+            row.columnconfigure(i,weight=1)
+        ttk.Button(row,text="Vergleichen",command=self.match).grid(row=1,column=6)
+        buttons(pages["QualityLab"],[
+            ("Diagnose-Simulation (offline)",self.simulate),("Testbericht speichern",self.save_test_report),
+            ("Testberichte vergleichen",self.compare_test_reports)])
+        self.status=tk.StringVar(value="Keine Daten geladen")
+        ttk.Label(f,textvariable=self.status).pack(anchor="w")
         panel=ttk.Frame(f);panel.pack(fill="both",expand=True,pady=8)
         self.out=tk.Text(panel,wrap="word",state="disabled")
         scroll=ttk.Scrollbar(panel,command=self.out.yview);self.out.configure(yscrollcommand=scroll.set)
@@ -122,6 +123,25 @@ class App:
     def multi_chart(self):
         try:MultiChart(self.root,self.series)
         except Exception as e:messagebox.showerror("JoDiag",str(e))
+    def diagnosis_assistant(self):
+        if not self.obd_data:
+            messagebox.showinfo("JoDiag","Zuerst OBD-Aufzeichnung laden");return
+        self.safe(lambda:diagnosis_plan(self.obd_data))
+    def decode_renault(self):
+        p=filedialog.askopenfilename(title="CanZE Felddefinition",filetypes=[("CanZE CSV","*.csv")])
+        if not p:return
+        variant=simpledialog.askstring("CanZE Variante","Explizite Variante: "+", ".join(canze_catalog.VARIANTS),parent=self.root)
+        if not variant:return
+        q=filedialog.askopenfilename(title="Aufgezeichnete Payloads",filetypes=[("Payload JSON","*.json")])
+        if not q:return
+        def run():
+            self.obd_data=None;self.obd_source=None;self.series=[]
+            v=variant.strip().upper()
+            catalog=canze_catalog.load(p,v)
+            decoded=renault_decode.decode(catalog,renault_decode.load_payloads(q,v))
+            self.series=renault_decode.series(decoded)
+            return decoded
+        self.safe(run)
     def dtc(self):
         if self.obd_data is None:
             messagebox.showinfo("JoDiag","Zuerst OBD-Aufzeichnung laden");return
@@ -175,6 +195,7 @@ class App:
         p=filedialog.askopenfilename(filetypes=[("JoDiag JSONL","*.jsonl")])
         if p:self.safe(lambda:self.read_obd(p,replay_recording))
     def show(self,value):
+        self.status.set(f"OBD-Datensatz: {self.obd_source or 'keiner'} | Messkanäle: {len(self.series)}")
         self.out.configure(state="normal");self.out.delete("1.0","end")
         self.out.insert("end",json.dumps(value,ensure_ascii=False,indent=2));self.out.configure(state="disabled")
     def safe(self,fn):

@@ -103,3 +103,13 @@ class ConnectGuiTests(unittest.TestCase):
         self.assertIsNone(app.obd_data)
         self.assertIsNone(app.obd_source)
         self.assertIn('"kind": "simulation"',app.out.get("1.0","end"))
+
+    def test_organized_pages_and_assistant(self):
+        from jodiag.gui import App
+        app=App(self.root)
+        self.assertEqual([app.tabs.tab(t,"text") for t in app.tabs.tabs()],
+                         ["Diagnose","Messwerte","Fahrzeugsysteme","Datenbanken","QualityLab"])
+        self.assertIn("Renault Offline-Dekodierung",app.actions)
+        app.obd_data=[{"command":"03","records":[{"status":"ok","ecu":"7E8","codes":["P0133"]}]}]
+        app.diagnosis_assistant()
+        self.assertIn("P0133",app.out.get("1.0","end"))
