@@ -570,3 +570,26 @@ transmitted. Exact software identity remains unverified.
 The new Lambda-Auswertung view summarizes each signal separately,
 shows sampling gaps, and only assigns sensor roles after explicit
 confirmation. References and limitations: docs/LAMBDA_DIAGNOSTICS.md.
+
+### Diagnostic knowledge and operating context
+
+The offline Diagnosewissen catalog currently includes four source-scoped
+cards: narrowband oxygen sensors/catalyst, fuel control, coolant
+temperature and intake air temperature. Each card separates general
+expected behaviour, applicable conditions and suggested checks from
+vehicle-specific limits. With a loaded OBD recording the catalog filters
+by observed PIDs. No automatic component verdict is produced.
+
+Mode 01 PID 03 (fuel system status, both bytes) and PID 13 (two-bank
+oxygen sensor presence map) are now available via CAN and KWP decoding
+and the existing read-only capture paths, only when advertised by the
+ECU. They are categorical observations, not chart numbers. A reserved
+or unreported value remains unknown. Lambda review distinguishes
+normal closed loop, closed loop with sensor fault and open loop; the
+state observations are asynchronous and do not establish the control
+state at every oxygen-sensor sample. The sensor presence map does not
+independently establish physical catalyst placement. Existing recordings
+without these PIDs retain unknown context. Physical verification pending.
+
+Reference: https://www.dashlogic.com/docs/technical/obdii_pids
+(Mode 01 PIDs 03 and 13). Further source links are included per card.

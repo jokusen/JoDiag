@@ -2,7 +2,7 @@
 import json
 import re
 from pathlib import Path
-from .obd_replay import PIDS, dtc, numeric_pid
+from .obd_replay import PIDS, dtc, numeric_pid, STATE_PIDS, state_pid
 
 def reassemble(frames):
     """One bounded recorded transaction, response frames only; no flow-control TX."""
@@ -50,7 +50,7 @@ def decode(command,frames):
     if not isinstance(command,str) or not re.fullmatch(r"(?:01[0-9A-Fa-f]{2}|03|22[0-9A-Fa-f]{4})",command):
         raise ValueError("Unsupported read request")
     c=bytes.fromhex(command)
-    if c[0]==1 and c[1] not in {*PIDS,0,1}:raise ValueError("Unsupported PID")
+    if c[0]==1 and c[1] not in {*PIDS,*STATE_PIDS,0,1}:raise ValueError("Unsupported PID")
     output=[]
     for ident,b in reassemble(frames):
         row={"ecu":ident,"payload":b.hex(" ").upper()}
@@ -72,6 +72,8 @@ def decode(command,frames):
                     mask=int.from_bytes(v,"big")
                     row.update(supported=[f"{i:02X}" for i in range(1,33) if mask&(1<<(32-i))])
                 else:row.update(mil=bool(v[0]&128),dtc_count=v[0]&127)
+            elif pid in STATE_PIDS:
+                row.update(state_pid(pid,v))
             else:
                 row.update(numeric_pid(pid,v))
         output.append({**row,"status":"ok"})

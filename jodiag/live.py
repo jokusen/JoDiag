@@ -7,13 +7,13 @@ from pathlib import Path
 
 from .elm_probe import _exchange
 from .can_replay import decode
-from .obd_replay import PIDS
+from .obd_replay import PIDS, STATE_PIDS
 
 # Fixed 11-bit ISO 15765-4, 500 kbit/s; no automatic protocol scan.
 # Adapter settings are session setup, not vehicle coding. Memory disabled.
 SETUP = ("ATD", "ATE0", "ATL0", "ATS1", "ATH1", "ATD0", "ATM0",
          "ATTP6", "ATCAF1", "ATCFC0", "ATSH7DF", "ATR1")
-READS = frozenset(f"01{p:02X}" for p in (0, 1, *PIDS) if p <= 0x20)
+READS = frozenset(f"01{p:02X}" for p in (0, 1, *PIDS, *STATE_PIDS) if p <= 0x20)
 ONE_SHOT = frozenset({"03"})
 ALLOWED = READS | ONE_SHOT
 STATUS = {"NO DATA", "UNABLE TO CONNECT", "STOPPED", "BUS ERROR", "CAN ERROR",

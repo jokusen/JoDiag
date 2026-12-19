@@ -1,6 +1,7 @@
 """Role-aware descriptive review, not a sensor/catalyst pass-fail classifier."""
 import math
 from .telemetry import obd_series
+from .knowledge import context as operating_context
 
 REFERENCES={
     "general_zirconia":{"source":"https://www.hella.com/techworld/de/technik/sensoren-und-aktuatoren/lambdasonde-pruefen/",
@@ -37,6 +38,7 @@ def review(transactions,ecu,*,roles_confirmed=False):
             v=[y for _,y in s.points if y is not None]
             if v:context[s.label]={"min":min(v),"max":max(v),"unit":s.unit}
     return {"ecu":ecu,"channels":channels,"context":context,"roles_confirmed":roles_confirmed,
+            "operating_context":operating_context(transactions,ecu),
             "references":REFERENCES,"assessment":"descriptive_only",
             "notes":["Steady rear signal can be expected with effective oxygen storage; no standalone fault criterion.",
                      "Warm engine, active closed loop, appropriate load and known sensor type required.",

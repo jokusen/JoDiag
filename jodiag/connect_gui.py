@@ -8,7 +8,7 @@ from pathlib import Path
 import json
 from .live import list_ports, READS, replay_recording
 from .live_run import BAUDS, adapter_check, capture
-from .obd_replay import PIDS
+from .obd_replay import PIDS, STATE_PIDS
 from . import kwp_live
 from .network import tcp_probe,ble_probe,ble_settings
 from .tcp_transport import TcpTransport,validate_endpoint
@@ -62,7 +62,7 @@ class ConnectDialog:
         for c in sorted(READS - {"0100"}):
             var = tk.BooleanVar(value=False)
             pid = int(c[2:], 16)
-            label = PIDS[pid][0] if pid in PIDS else "MIL / Fehleranzahl"
+            label = PIDS[pid][0] if pid in PIDS else STATE_PIDS.get(pid,"MIL / Fehleranzahl")
             button = ttk.Checkbutton(f, text=f"{c} – {label}", variable=var)
             button.pack(anchor="w")
             self.pids[c] = var

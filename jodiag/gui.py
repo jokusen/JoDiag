@@ -23,7 +23,7 @@ from .multi_chart import MultiChart
 from .dtc_info import summarize as summarize_dtc
 from .reports import build as build_report, save as save_report
 from . import ev, measure_import, canze_log, canze_data
-from . import canze_catalog, oem_dtc, quality, test_report, renault_decode, ddt_address, lambda_review
+from . import canze_catalog, oem_dtc, quality, test_report, renault_decode, ddt_address, lambda_review, knowledge
 from .assistant import plan as diagnosis_plan
 from .print_report import save_html
 from .history import list_reports,read as read_report,compare as compare_reports
@@ -75,7 +75,7 @@ class App:
         buttons(db,[("Datenbank hinzufügen",self.add),("Übersetzungsabdeckung",self.audit),
             ("ECU-Liste vergleichen",self.batch),("Renault-Projektübersicht",self.renault),
             ("CanZE-Signalkatalog",self.signal_catalog),("Hersteller-Fehlercode",self.oem_lookup),
-            ("KWP-Adresskandidaten",self.address_candidates)])
+            ("KWP-Adresskandidaten",self.address_candidates),("Diagnosewissen",self.diagnostic_knowledge)])
         self.listbox=tk.Listbox(pages["Datenbanken"],height=3);self.listbox.pack(fill="x",pady=5)
         row=ttk.Frame(pages["Datenbanken"]);row.pack(fill="x")
         self.fields={}
@@ -128,6 +128,9 @@ class App:
         if not self.obd_data:
             messagebox.showinfo("JoDiag","Zuerst OBD-Aufzeichnung laden");return
         self.safe(lambda:diagnosis_plan(self.obd_data))
+    def diagnostic_knowledge(self):
+        cards=knowledge.relevant(self.obd_data) if self.obd_data else knowledge.catalog()
+        self.show({"Wissensbasis":cards,"Hinweis":"Prüfbedingungen und Geltungsbereich beachten. Keine automatischen Bauteilfreigaben."})
     def lambda_analysis(self):
         if not self.obd_data:
             messagebox.showinfo("JoDiag","Zuerst OBD-Aufzeichnung laden");return

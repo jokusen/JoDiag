@@ -20,6 +20,18 @@ PIDS={
     0x11:("Drosselklappenstellung","%",1,lambda b:b[0]*100/255),
     0x42:("Steuergerätespannung","V",2,lambda b:int.from_bytes(b,"big")/1000),
 }
+# Categorical values are never plotted as continuous numerical measurements.
+STATE_PIDS={3:"Status Gemischregelung",0x13:"Lambdasonden-Bestückung (2-Bank-Maske)"}
+FUEL_STATUS={0:"not_reported",1:"open_loop_not_ready",2:"closed_loop",4:"open_loop_operating_conditions",8:"open_loop_fault",16:"closed_loop_sensor_fault"}
+def state_pid(pid,data):
+    if pid==3:
+        if len(data)!=2:raise ValueError("Wrong fuel status length")
+        return {"label":STATE_PIDS[pid],"fuel_systems":[{"system":i+1,"raw":v,"state":FUEL_STATUS.get(v,"reserved")} for i,v in enumerate(data)]}
+    if pid==0x13:
+        if len(data)!=1:raise ValueError("Wrong sensor map length")
+        return {"label":STATE_PIDS[pid],"sensor_mask":data[0],"sensor_locations":[{"bank":i//4+1,"sensor":i%4+1} for i in range(8) if data[0]&(1<<i)]}
+    raise ValueError("Unknown state PID")
+
 def numeric_pid(pid,data):
     label,unit,size,fn=PIDS[pid]
     if len(data)!=size:raise ValueError("Wrong PID length")
@@ -36,7 +48,7 @@ def dtc(a,b):
 
 def decode(command,response):
     cmd=command.replace(" ","").upper()
-    if not (cmd=="03" or (re.fullmatch(r"01[0-9A-F]{2}",cmd) and int(cmd[2:],16) in {*PIDS,0,1})):
+    if not (cmd=="03" or (re.fullmatch(r"01[0-9A-F]{2}",cmd) and int(cmd[2:],16) in {*PIDS,*STATE_PIDS,0,1})):
         raise ValueError("Nicht unterstützte Offline-Abfrage")
     if len(response)>65536:raise ValueError("Antwort zu groß")
     requested=int(cmd[:2],16)
@@ -70,6 +82,8 @@ def decode(command,response):
                 mask=int.from_bytes(b,"big")
                 item.update(label="Unterstützte PIDs 01–20",supported=[f"{i:02X}" for i in range(1,33) if mask&(1<<(32-i))])
             else:item.update(label="Motorkontrollleuchte / DTC-Anzahl",mil=bool(b[0]&128),dtc_count=b[0]&127)
+        elif pid in STATE_PIDS:
+            item.update(state_pid(pid,b))
         else:
             item.update(numeric_pid(pid,b))
         records.append({**item,"status":"ok"})
