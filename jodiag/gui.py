@@ -1,7 +1,7 @@
 """JoDiag desktop viewer with explicit experimental connection dialog."""
 import json
 import tkinter as tk
-from tkinter import ttk,filedialog,messagebox
+from tkinter import ttk,filedialog,messagebox,simpledialog
 from pathlib import Path
 from .catalog import inspect,coverage
 from .database import load,compare
@@ -14,7 +14,7 @@ from .identify import report
 from .fleet import load_fleet,describe,default_path
 from .lpg import load_csv,summarize
 from .can_replay import import_log as import_can
-from .telemetry import lpg_series,obd_series
+from .telemetry import lpg_series,obd_series,Series
 from .interfaces import profiles
 from .live import replay_recording
 from .chart import Chart
@@ -23,7 +23,7 @@ from .multi_chart import MultiChart
 from .dtc_info import summarize as summarize_dtc
 from .reports import build as build_report, save as save_report
 from . import ev, measure_import, canze_log, canze_data
-from .simulator import run_all
+from . import canze_catalog, oem_dtc, quality, test_report
 from .print_report import save_html
 from .history import list_reports,read as read_report,compare as compare_reports
 
@@ -74,6 +74,12 @@ class App:
         ttk.Button(testbar,text="CanZE-Feldprotokoll",command=self.canze).pack(side="left")
         ttk.Button(testbar,text="CanZE-Fahrprotokoll",command=self.canze_drive).pack(side="left")
         ttk.Button(testbar,text="Diagnose-Simulation (offline)",command=self.simulate).pack(side="left")
+        lab=ttk.Frame(f);lab.pack(fill="x",pady=4)
+        ttk.Button(lab,text="CanZE-Signalkatalog",command=self.signal_catalog).pack(side="left")
+        ttk.Button(lab,text="Messwertprüfung",command=self.check_measurements).pack(side="left")
+        ttk.Button(lab,text="Hersteller-Fehlercode",command=self.oem_lookup).pack(side="left")
+        ttk.Button(lab,text="Testbericht speichern",command=self.save_test_report).pack(side="left")
+        ttk.Button(lab,text="Testberichte vergleichen",command=self.compare_test_reports).pack(side="left")
         self.listbox=tk.Listbox(f,height=4);self.listbox.pack(fill="x",pady=5)
         row=ttk.Frame(f);row.pack(fill="x")
         self.fields={}
@@ -221,7 +227,61 @@ class App:
         self.safe(run)
     def simulate(self):
         self.obd_data=None;self.obd_source=None;self.series=[]
-        self.safe(lambda:{"kind":"simulation","results":run_all()})
+        def run():
+            report=test_report.build()
+            names=[r["scenario"] for r in report["scenarios"] if "series" in r]
+            choice=simpledialog.askstring("Simulationsdiagramm","Optional Szenario zur Messwertanzeige: "+", ".join(names),parent=self.root)
+            if choice:
+                selected=next((r for r in report["scenarios"] if r["scenario"]==choice.strip() and "series" in r),None)
+                if selected is None:raise ValueError("Unbekanntes Diagrammszenario")
+                self.series=[Series("SIMULATION / "+s["label"],s["unit"],s["axis"],tuple(tuple(p) for p in s["points"])) for s in selected["series"]]
+            return report
+        self.safe(run)
+    def signal_catalog(self):
+        p=filedialog.askopenfilename(filetypes=[("CanZE Felddefinition","*.csv")])
+        if not p:return
+        variant=simpledialog.askstring("CanZE Variante","Explizite Variante: "+", ".join(canze_catalog.VARIANTS),parent=self.root)
+        if variant:self.safe(lambda:canze_catalog.load(p,variant.strip().upper()))
+    def check_measurements(self):
+        if not self.series:
+            messagebox.showinfo("JoDiag","Zuerst Messwerte laden");return
+        def run():
+            names="\n".join(f"{i+1}: {s.label} [{s.unit}]" for i,s in enumerate(self.series[:100]))
+            index=simpledialog.askinteger("Messkanal",names,parent=self.root,minvalue=1,maxvalue=min(100,len(self.series)))
+            if index is None:return {"status":"cancelled"}
+            s=self.series[index-1]
+            raw=simpledialog.askstring("Regeln",f"Einheit {s.unit}: Minimum;Maximum;max. Sprung je Messpaar;konstante Werte in Folge. Leer = keine Grenze.",parent=self.root,initialvalue=";;;")
+            if raw is None:return {"status":"cancelled"}
+            parts=raw.split(";")
+            if len(parts)!=4:raise ValueError("Vier durch Semikolon getrennte Felder erforderlich")
+            vals=[float(v.replace(",",".")) if v.strip() else None for v in parts[:3]]
+            flat=int(parts[3]) if parts[3].strip() else None
+            return quality.inspect(s,lower=vals[0],upper=vals[1],max_step=vals[2],flat_samples=flat)
+        self.safe(run)
+    def oem_lookup(self):
+        p=filedialog.askopenfilename(filetypes=[("Lokale Herstellerdefinitionen","*.json")])
+        if not p:return
+        def run():
+            catalog=oem_dtc.load(p);scope={}
+            for key in oem_dtc.FIELDS:
+                value=simpledialog.askstring("Steuergerät manuell identifizieren",key,parent=self.root)
+                if value is None:return {"status":"cancelled"}
+                scope[key]=value
+            code=simpledialog.askstring("Fehlercode","Originalcode",parent=self.root)
+            if code is None:return {"status":"cancelled"}
+            return oem_dtc.lookup(catalog,scope,code.strip().upper())
+        self.safe(run)
+    def save_test_report(self):
+        p=filedialog.asksaveasfilename(defaultextension=".json",filetypes=[("Simulationstestbericht","*.json")])
+        if p:
+            def run():
+                r=test_report.build();test_report.save(p,r);return {"path":p,"kind":"simulation","passed":r["passed"],"total":r["total"]}
+            self.safe(run)
+    def compare_test_reports(self):
+        old=filedialog.askopenfilename(title="Älterer Testbericht",filetypes=[("Simulationstestbericht","*.json")])
+        if not old:return
+        new=filedialog.askopenfilename(title="Neuerer Testbericht",filetypes=[("Simulationstestbericht","*.json")])
+        if new:self.safe(lambda:test_report.compare(test_report.load(old),test_report.load(new)))
     def ev_data(self):self.import_external(ev)
     def measure_data(self):self.import_external(measure_import)
     def print_report(self):

@@ -99,7 +99,7 @@ class ConnectGuiTests(unittest.TestCase):
         app=App(self.root)
         app.obd_data=[{"command":"03","records":[]}]
         app.obd_source="live_recording"
-        app.simulate()
+        with patch("jodiag.gui.simpledialog.askstring",return_value=None):app.simulate()
         self.assertIsNone(app.obd_data)
         self.assertIsNone(app.obd_source)
         self.assertIn('"kind": "simulation"',app.out.get("1.0","end"))

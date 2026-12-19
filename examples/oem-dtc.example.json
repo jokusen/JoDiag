@@ -1,0 +1,6 @@
+{
+  "schema": "jodiag.oem_dtc.v1",
+  "scope": {"manufacturer": "DEMO", "variant": "DEMO", "ecu": "DEMO", "revision": "DEMO"},
+  "source": "Synthetic format example; not a real manufacturer definition",
+  "entries": [{"code": "DF001", "meaning": "Synthetic demonstration only"}]
+}

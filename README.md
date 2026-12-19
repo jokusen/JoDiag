@@ -398,3 +398,58 @@ https://www.ghostdiag.de/pages/fehlercodes and
 https://www.202tech.com/howto/enginecodes2.html .
 German descriptions and general check suggestions are independently
 worded. Unknown and OEM-specific codes still require appropriate data.
+
+### Offline quality lab: variant catalogs, virtual vehicles and test evidence
+
+**CanZE-Signalkatalog** reads a user-selected original CanZE field
+definition CSV and a deliberately selected variant (Q210, R240, Q90,
+R90 or X10PH2). Variant bit masks and SID construction were checked
+against upstream revision e9554a6081187b034ff79d032e2eaeb94c1206b1:
+- https://github.com/fesch/CanZE/blob/e9554a6081187b034ff79d032e2eaeb94c1206b1/app/src/main/java/lu/fisch/canze/activities/MainActivity.java
+- https://github.com/fesch/CanZE/blob/e9554a6081187b034ff79d032e2eaeb94c1206b1/app/src/main/java/lu/fisch/canze/actors/Field.java
+- https://github.com/fesch/CanZE/blob/e9554a6081187b034ff79d032e2eaeb94c1206b1/app/src/main/java/lu/fisch/canze/actors/Fields.java
+
+Only named, unit-bearing metadata candidates for passive and paired
+read-data fields are exposed; session control, clearing and programming
+definitions are excluded, as are virtual fields. The original source
+file and its SHA-256 are identified; ambiguity and skipped rows are
+reported. No commands, scaling, live OEM compatibility or actual
+installed ECU identity are established. Catalogs remain local.
+The Python matching helper compares exact SID/name/unit metadata;
+it is not a decoder.
+
+**Hersteller-Fehlercode** accepts a local JSON catalog
+(`examples/oem-dtc.example.json` is synthetic). A matching manufacturer,
+variant, ECU and software revision must be entered independently.
+Unknown and mismatched codes stay unknown. Source definitions are not
+independently verified and never replace generic OBD definitions.
+
+**Messwertprüfung** checks a selected series for explicit missing
+samples and optional user-defined minimum, maximum, per-pair step and
+constant-run rules. Limits are not default vehicle fault thresholds;
+constant readings can be normal. Missing samples break comparisons.
+No fault or safety verdict is inferred.
+
+**Diagnose-Simulation (offline)** now offers 16 deterministic scenarios:
+the previous eleven communications tests, three changing petrol-engine
+models, a synthetic EV cell-observation case and a synthetic RDKS
+collector-reset case. Optional graphs carry the SIMULATION prefix.
+Simulated values cannot become an OBD vehicle report through this GUI.
+The models are intentionally generic; no real vehicle digital twin,
+battery thresholds or calibrated electrical model is claimed.
+
+**Testbericht speichern / Testberichte vergleichen** records
+scenario outcomes, simulation suite ID, software version and SHA-256
+fingerprint of the Python package. Files are created exclusively;
+comparison identifies regressions, improvements and changed scenario
+coverage, not a hardware release. CLI:
+
+```sh
+python -m jodiag.test_report --out private/simulation-report.json
+python -m jodiag.test_report --compare private/simulation-report.json
+```
+
+The Linux GitHub workflow now runs GUI tests under Xvfb and publishes
+synthetic simulation JSON artifacts with 14-day retention. Private
+vehicle reports and user catalogs are not included. Native JoMeasure
+export and OEM live diagnosis are still pending.
