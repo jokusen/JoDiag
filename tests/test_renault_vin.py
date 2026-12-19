@@ -22,14 +22,52 @@ class VinTests(unittest.TestCase):
             row={"source":str(p),"member":None,"project":"x65","target":"7A","definition_sha256":h,"identifiers":["4","ABC","0025","7308"]}
             standard={"status":"vin_unavailable","protocol_number":"5","ecus":["7A"],"vehicle_requests_sent":2}
             replies={**{c:"OK" for c in kwp_live.SETUP+("ATTP5","ATSW00","ATSH817AF1","ATFI","ATPC")},
-                "ATI":"SIM","STDI":"SIM","VTVERS":"SIM","ATRV":"12.4V","2180":frame(identity_lab.payload(),ecu=0x7a),
+                "ATDPN":"5","ATI":"SIM","STDI":"SIM","VTVERS":"SIM","ATRV":"12.4V","2180":frame(identity_lab.payload(),ecu=0x7a),
                 "2181":frame((b"\x61\x81"+VIN.encode()+v.crc(VIN.encode())).hex(),ecu=0x7a)}
             t=SimTransport(replies)
-            r=v.fallback("SIM",0,standard,[row],confirmed=True,factory=lambda *a:t)
+            r=v.fallback("SIM",0,standard,[row],confirmed=True,factory=lambda *a:t,delay=lambda _:None)
             self.assertEqual(r["vin"],VIN);self.assertEqual(r["vehicle_requests_sent"],4)
             self.assertEqual(t.commands[-1],"ATPC");self.assertFalse(r["database_compatibility_verified"])
+            self.assertEqual(t.commands.count("ATFI"),1)
+            stages=[e["stage"] for e in r["fallback_trace"]]
+            self.assertLess(stages.index("pre_close"),stages.index("quiet_start"))
+            self.assertLess(stages.index("quiet_complete"),stages.index("fast_init"))
+            self.assertNotIn(VIN,str(r["fallback_trace"]))
+            for change,expected in (({"ATFI":"BUS INIT: ERROR"},"init_not_confirmed"),({"ATDPN":"A5"},"protocol_not_fixed"),({"ATPC":"?"},"session_close_failed")):
+                t=SimTransport({**replies,**change});waits=[]
+                r=v.fallback("SIM",0,standard,[row],confirmed=True,factory=lambda *a:t,delay=waits.append)
+                self.assertEqual(r["fallback_status"],expected)
+                self.assertNotIn("2181",t.commands)
+                self.assertIsNone(r["vin"])
+                if expected=="init_not_confirmed":
+                    self.assertEqual(sum(waits),5.5)
+                    self.assertEqual(next(e["response"] for e in r["fallback_trace"] if e["stage"]=="fast_init"),"BUS INIT: ERROR")
+            t=SimTransport(replies);waits=[]
+            r=v.fallback("SIM",0,standard,[row],confirmed=True,factory=lambda *a:t,delay=waits.append,cancelled=lambda:len(waits)>=2)
+            self.assertEqual(r["status"],"cancelled");self.assertNotIn("ATFI",t.commands)
             t=SimTransport(replies)
-            r=v.fallback("SIM",0,standard,[{**row,"identifiers":["4","ABC","0025","7309"]}],confirmed=True,factory=lambda *a:t)
+            r=v.fallback("SIM",0,standard,[{**row,"identifiers":["4","ABC","0025","7309"]}],confirmed=True,factory=lambda *a:t,delay=lambda _:None)
             self.assertEqual(r["fallback_status"],"identity_changed_or_unavailable");self.assertNotIn("2181",t.commands)
             with self.assertRaises(ValueError):v.fallback("SIM",0,standard,[row],factory=lambda *a:self.fail("opened"))
             self.assertEqual(v.fallback("SIM",0,{**standard,"ecus":[]},[row],confirmed=True,factory=lambda *a:self.fail("opened"))["fallback_status"],"no_enrolled_observed_ecu")
+    def test_second_session_failure_blocks_partial_vin(self):
+        with tempfile.TemporaryDirectory() as d:
+            rows=[];transports=[]
+            for target in ("7A","6E"):
+                p=Path(d)/(target+".xml");p.write_text(XML.replace('Address="122"',f'Address="{int(target,16)}"'))
+                rows.append({"source":str(p),"member":None,"project":"x65","target":target,
+                             "definition_sha256":v.layout(p,None,"x65",target),"identifiers":["4","ABC","0025","7308"]})
+                ecu=int(target,16)
+                replies={**{c:"OK" for c in kwp_live.SETUP+("ATTP5","ATSW00","ATSH81"+target+"F1","ATFI","ATPC")},
+                         "ATDPN":"5","ATI":"SIM","STDI":"SIM","VTVERS":"SIM","ATRV":"12.4V","2180":frame(identity_lab.payload(),ecu=ecu),
+                         "2181":frame((b"\x61\x81"+VIN.encode()+v.crc(VIN.encode())).hex(),ecu=ecu)}
+                if target=="6E":replies["ATFI"]="BUS INIT: ERROR"
+                transports.append(SimTransport(replies))
+            pending=iter(transports)
+            r=v.fallback("SIM",0,{"status":"vin_unavailable","protocol_number":"5","ecus":["7A","6E"],"vehicle_requests_sent":2},
+                         rows,confirmed=True,factory=lambda *a:next(pending),delay=lambda _:None)
+            self.assertEqual(r["fallback_status"],"init_not_confirmed")
+            self.assertIsNone(r["vin"]);self.assertEqual(r["vins"],[])
+            self.assertEqual(r["vehicle_requests_sent"],4)
+            self.assertTrue(all(t.closed for t in transports))
+            self.assertNotIn("2181",transports[1].commands)

@@ -5,6 +5,7 @@ identity and one fixed VIN read per session. Does not authorize any other
 OEM read or imply exact ECU database compatibility.
 """
 import json
+import time
 from pathlib import Path
 from . import auto_vehicle,ddt_offline,renault_ident_live,renault_reads,kwp_live
 from .elm_probe import _exchange,probe
@@ -82,42 +83,103 @@ def parse(raw,target):
     if crc(b[2:19])!=b[19:]:raise ValueError("VIN CRC mismatch")
     return {"status":"vin_read","vin":v,"vin_crc_verified":True}
 
-def fallback(port,baud,standard,targets,*,confirmed=False,factory=open_serial,cancelled=lambda:False,notify=lambda s:None):
+# Conservative idle interval after explicitly closing the previous K-line
+# session. This is a recovery hypothesis, not a measured ECU requirement.
+QUIET_SECONDS=5.5
+
+def fallback(port,baud,standard,targets,*,confirmed=False,factory=open_serial,cancelled=lambda:False,notify=lambda s:None,delay=time.sleep):
     if confirmed is not True:raise ValueError("Explicit experimental Renault VIN approval required")
     if standard.get("status")!="vin_unavailable" or standard.get("protocol_number")!="5":
         return standard
     eligible=[r for r in targets if r["target"] in standard["ecus"]]
     if not eligible:return {**standard,"fallback_status":"no_enrolled_observed_ecu"}
     if len(eligible)>2 or len({r["target"] for r in eligible})!=len(eligible):raise ValueError("Invalid fallback targets")
-    results=[];requests=standard["vehicle_requests_sent"]
+    results=[];requests=standard["vehicle_requests_sent"];trace=[]
+    start=time.monotonic()
+    def event(target,stage,**extra):
+        trace.append({"ecu":target,"stage":stage,"elapsed_s":round(time.monotonic()-start,3),**extra})
+    def finish(status,**extra):
+        # A partial VIN read must never authorize association after an
+        # interrupted or unsuccessfully closed second session.
+        return {**standard,"status":"cancelled" if status=="cancelled" else "vin_unavailable",
+                "fallback_status":status,"vehicle_requests_sent":requests,"fallback_trace":trace,
+                "fallback_results":results,"vin":None,"vins":[],"database_compatibility_verified":False,**extra}
     for r in eligible:
-        if cancelled():return {**standard,"status":"cancelled","vehicle_requests_sent":requests}
+        if cancelled():return finish("cancelled")
         target=r["target"]
         if layout(r["source"],r["member"],r["project"],target)!=r["definition_sha256"]:raise ValueError("VIN definition changed")
         notify("Renault FIN-Prüfung – ECU "+target)
-        with factory(port,baud) as t:
-            voltage=probe(t)["voltage_v"]
-            if voltage is None or not 11.8<=voltage<=15:return {**standard,"fallback_status":"voltage_unconfirmed","vehicle_requests_sent":requests}
-            try:
-                for c in kwp_live.SETUP+("ATTP5","ATSW00","ATSH81"+target+"F1"):
-                    if cancelled():return {**standard,"status":"cancelled","vehicle_requests_sent":requests}
-                    if _exchange(t,c)!="OK":raise OSError("Adapter rejected "+c)
-                if cancelled():return {**standard,"status":"cancelled","vehicle_requests_sent":requests}
-                if _exchange(t,"ATFI",timeout=8) not in renault_ident_live.INIT_OK:
-                    return {**standard,"fallback_status":"init_not_confirmed","vehicle_requests_sent":requests}
-                if cancelled():return {**standard,"status":"cancelled","vehicle_requests_sent":requests}
-                requests+=1;raw=_exchange(t,"2180")
-                if raw in kwp_live.STATUS or list(renault_reads.identifiers(raw,target))!=r["identifiers"]:
-                    return {**standard,"fallback_status":"identity_changed_or_unavailable","vehicle_requests_sent":requests}
-                if cancelled():return {**standard,"status":"cancelled","vehicle_requests_sent":requests}
-                requests+=1;raw=_exchange(t,"2181")
-                decoded={"status":"vin_unavailable"} if raw in kwp_live.STATUS else parse(raw,target)
-                results.append({"ecu":target,"identifiers":r["identifiers"],**decoded})
-            finally:
-                if _exchange(t,"ATPC")!="OK":raise OSError("Renault session close failed")
-    if cancelled():return {**standard,"status":"cancelled","vehicle_requests_sent":requests}
+        phase="open";outcome=None;close_ok=False
+        try:
+            with factory(port,baud) as t:
+                def adapter(command,stage=None,timeout=3):
+                    nonlocal phase
+                    phase=stage or command
+                    response=_exchange(t,command,timeout=timeout)
+                    event(target,phase,command=command,response=response)
+                    return response
+                phase="voltage"
+                voltage=probe(t)["voltage_v"];event(target,phase,voltage_v=voltage)
+                if voltage is None or not 11.8<=voltage<=15:return finish("voltage_unconfirmed")
+                try:
+                    if cancelled():outcome="cancelled"
+                    if outcome is None and adapter("ATPC","pre_close")!="OK":
+                        outcome="pre_close_failed"
+                    if outcome is None:
+                        # ATD restores session defaults; choose fixed protocol 5
+                        # and disable periodic wakeup before the quiet interval.
+                        for c in kwp_live.SETUP+("ATTP5","ATSW00","ATSH81"+target+"F1"):
+                            if cancelled():outcome="cancelled";break
+                            if adapter(c)!="OK":outcome="setup_rejected";break
+                    if outcome is None and adapter("ATDPN","protocol_check")!="5":
+                        outcome="protocol_not_fixed"
+                    if outcome is None:
+                        notify("K-Leitung: Ruhezeit vor neuer Sitzung …")
+                        event(target,"quiet_start",planned_seconds=QUIET_SECONDS)
+                        phase="quiet"
+                        for _ in range(22):
+                            if cancelled():outcome="cancelled";break
+                            delay(.25)
+                        if cancelled():outcome="cancelled"
+                        if outcome is None:event(target,"quiet_complete")
+                    if outcome is None:
+                        # Recheck voltage after the idle period; adapter-only.
+                        phase="voltage_recheck";voltage=probe(t)["voltage_v"]
+                        event(target,phase,voltage_v=voltage)
+                        if voltage is None or not 11.8<=voltage<=15:outcome="voltage_unconfirmed"
+                    if outcome is None and cancelled():outcome="cancelled"
+                    if outcome is None and adapter("ATFI","fast_init",timeout=8) not in renault_ident_live.INIT_OK:
+                        outcome="init_not_confirmed"
+                    if outcome is None and cancelled():outcome="cancelled"
+                    if outcome is None:
+                        phase="identity";requests+=1;raw=_exchange(t,"2180")
+                        if raw in kwp_live.STATUS:
+                            event(target,phase,response=raw);outcome="identity_changed_or_unavailable"
+                        else:
+                            ids=list(renault_reads.identifiers(raw,target))
+                            event(target,phase,identifiers=ids,matched=ids==r["identifiers"])
+                            if ids!=r["identifiers"]:outcome="identity_changed_or_unavailable"
+                    if outcome is None and cancelled():outcome="cancelled"
+                    if outcome is None:
+                        phase="vin_read";requests+=1;raw=_exchange(t,"2181")
+                        decoded={"status":"vin_unavailable","adapter_status":raw} if raw in kwp_live.STATUS else parse(raw,target)
+                        # Trace deliberately does not contain VIN or raw VIN payload.
+                        event(target,phase,status=decoded["status"],nrc=decoded.get("nrc"),crc_verified=decoded.get("vin_crc_verified"))
+                        results.append({"ecu":target,"identifiers":r["identifiers"],**decoded})
+                except (OSError,ValueError) as exc:
+                    event(target,phase,error=str(exc));outcome="communication_error"
+                finally:
+                    try:
+                        close_ok=adapter("ATPC","close")=="OK"
+                    except (OSError,ValueError) as exc:
+                        event(target,"close",error=str(exc))
+                if not close_ok:return finish("session_close_failed",prior_failure=outcome)
+                if outcome is not None:return finish(outcome)
+        except (OSError,ValueError) as exc:
+            event(target,phase,error=str(exc));return finish("communication_error")
+    if cancelled():return finish("cancelled")
     vins={r["vin"] for r in results if r["status"]=="vin_read"}
     return {**standard,"status":"vin_read" if len(vins)==1 else "vin_conflict" if vins else "vin_unavailable",
             "vin":next(iter(vins)) if len(vins)==1 else None,"vins":[r for r in results if r["status"]=="vin_read"],
-            "fallback_results":results,"vin_method":"experimental_renault_2181","vehicle_requests_sent":requests,
+            "fallback_results":results,"fallback_trace":trace,"vin_method":"experimental_renault_2181","vehicle_requests_sent":requests,
             "database_compatibility_verified":False,"note":"VIN-only experimental read; no other OEM service authorized."}

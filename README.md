@@ -974,3 +974,13 @@ The recognition result includes an observed-ECU overview and explicitly
 marks unqueried fault memories. Local fleet and VIN associations stay
 private. First standard auto-detection physically worked on Clio with
 two KWP FastInit responders; standard VIN was unavailable.
+
+The Renault VIN fallback now includes explicit protocol close, fixed
+protocol verification, 5.5-second idle interval, and voltage recheck
+before FastInit. It returns stage-specific diagnostics and a local
+trace; VIN data is not included in the stage trace. No retry or
+fallback to a different address/protocol is attempted on initialization
+failure. The change addresses a suspected session-transition issue
+observed on a real Clio, but the root cause and fix are not yet
+physically confirmed. A failed subsequent session prevents automatic
+vehicle association from partial results.

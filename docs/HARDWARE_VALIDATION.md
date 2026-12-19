@@ -73,3 +73,25 @@ capture returned eight samples; mean request-start interval 0.359 s,
 maximum 0.422 s, approximately 2.78 samples/s. This is not oscilloscope
 bandwidth or a sensor response-time test. Raw identification frames and
 vehicle reports remain private.
+
+## 2026-12-19: automatic identification and Renault VIN transition
+
+Standard discovery with automatic adapter protocol selection physically
+identified KWP FastInit and two generic OBD responders. Standard VIN read
+returned no usable VIN. A subsequent experimental targeted Renault VIN
+session (release f19d279) did not confirm FastInit; no OEM identity or VIN
+request was transmitted in that session. Original result recorded only
+the init status, not the adapter's detailed reply, so the cause is unknown.
+
+The recovery candidate explicitly closes the previous protocol, restores
+adapter defaults, selects fixed protocol 5, disables periodic wakeup,
+checks the selected protocol, waits 5.5 seconds and rechecks adapter
+voltage before one FastInit attempt. The interval is a conservative
+engineering choice based on the nominal KWP P3 maximum of 5 seconds,
+not a verified requirement for this ECU. Each stage is recorded with
+adapter response or error. No automatic retry or alternative command is
+issued after failure. The original identity and CRC gates remain in
+place. Partial successful VIN reads cannot establish a vehicle match
+if a subsequent session fails. This transition has only been simulated.
+References: https://www.scandoc.org/en/develop/elm327.html and
+https://eur-lex.europa.eu/legal-content/EN/TXT/HTML/?uri=CELEX%3A32002R1360
