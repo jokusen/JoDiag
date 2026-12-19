@@ -51,3 +51,7 @@ class WorkspaceTests(unittest.TestCase):
         a.navigate("Messwerte");self.root.update_idletasks()
         self.assertTrue(a.tabs.winfo_ismapped())
         self.assertFalse(a.filter_frame.winfo_ismapped())
+    def test_brand_icon_loaded(self):
+        self.assertIsNotNone(self.app.brand_icon)
+        self.assertEqual(self.app.brand_icon.width(),40)
+        self.assertEqual(self.app.window_icon.width(),64)

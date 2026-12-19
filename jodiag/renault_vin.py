@@ -78,8 +78,18 @@ def parse(raw,target):
     if nrc is not None:return {"status":"negative_response","nrc":nrc}
     b=bytes.fromhex(payload)
     if len(b)!=21:raise ValueError("Unexpected VIN length")
-    v=b[2:19].decode("ascii")
-    if not auto_vehicle.valid_vin(v):raise ValueError("Invalid VIN")
+    field=b[2:19]
+    # Structurally valid response does not imply a programmed VIN.
+    # Preserve only non-identifying diagnostics for unusable fields.
+    blank={"ff_bytes":field.count(255),"zero_bytes":field.count(0),
+           "space_bytes":field.count(32),"non_ascii_bytes":sum(x>127 for x in field)}
+    if all(x in (0,32,255) for x in field):
+        return {"status":"vin_blank_or_erased","field_diagnostics":blank}
+    try:v=field.decode("ascii")
+    except UnicodeDecodeError:
+        return {"status":"vin_invalid_encoding","field_diagnostics":blank}
+    if not auto_vehicle.valid_vin(v):
+        return {"status":"vin_invalid_characters","field_diagnostics":blank}
     if crc(b[2:19])!=b[19:]:raise ValueError("VIN CRC mismatch")
     return {"status":"vin_read","vin":v,"vin_crc_verified":True}
 
@@ -164,7 +174,7 @@ def fallback(port,baud,standard,targets,*,confirmed=False,factory=open_serial,ca
                         phase="vin_read";requests+=1;raw=_exchange(t,"2181")
                         decoded={"status":"vin_unavailable","adapter_status":raw} if raw in kwp_live.STATUS else parse(raw,target)
                         # Trace deliberately does not contain VIN or raw VIN payload.
-                        event(target,phase,status=decoded["status"],nrc=decoded.get("nrc"),crc_verified=decoded.get("vin_crc_verified"))
+                        event(target,phase,status=decoded["status"],nrc=decoded.get("nrc"),crc_verified=decoded.get("vin_crc_verified"),field_diagnostics=decoded.get("field_diagnostics"))
                         results.append({"ecu":target,"identifiers":r["identifiers"],**decoded})
                 except (OSError,ValueError) as exc:
                     event(target,phase,error=str(exc));outcome="communication_error"

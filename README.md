@@ -984,3 +984,14 @@ failure. The change addresses a suspected session-transition issue
 observed on a real Clio, but the root cause and fix are not yet
 physically confirmed. A failed subsequent session prevents automatic
 vehicle association from partial results.
+
+### JoDiag visual identity
+
+The original editable logo is jodiag/assets/jodiag.svg: a vehicle
+outline and turquoise measurement pulse on a navy rounded square.
+PNG variants and a multi-resolution Windows ICO are committed.
+scripts/build-icon.py regenerates raster assets (Pillow is a build-only
+dependency). The application loads the sidebar and window icons with
+Tk's existing PNG support; no new runtime dependency. On Windows,
+scripts/set-windows-icon.ps1 updates the icon of an existing verified
+JoDiag desktop shortcut without changing its target or arguments.

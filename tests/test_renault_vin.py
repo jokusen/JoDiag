@@ -71,3 +71,29 @@ class VinTests(unittest.TestCase):
             self.assertEqual(r["vehicle_requests_sent"],4)
             self.assertTrue(all(t.closed for t in transports))
             self.assertNotIn("2181",transports[1].commands)
+    def test_blank_and_non_ascii_vin(self):
+        for field,status in ((bytes([255])*17,"vin_blank_or_erased"),(bytes(17),"vin_blank_or_erased"),
+                             (b"\xff"+VIN[1:].encode(),"vin_invalid_encoding"),(b"I"+VIN[1:].encode(),"vin_invalid_characters")):
+            r=v.parse(frame((b"\x61\x81"+field+v.crc(field)).hex(),ecu=0x7a),"7A")
+            self.assertEqual(r["status"],status)
+            self.assertNotIn("vin",r)
+    def test_unusable_vin_allows_other_enrolled_ecu(self):
+        with tempfile.TemporaryDirectory() as d:
+            rows=[];transports=[]
+            for target in ("7A","6E"):
+                p=Path(d)/(target+".xml");p.write_text(XML.replace('Address="122"',f'Address="{int(target,16)}"'))
+                rows.append({"source":str(p),"member":None,"project":"x65","target":target,
+                             "definition_sha256":v.layout(p,None,"x65",target),"identifiers":["4","ABC","0025","7308"]})
+                ecu=int(target,16);field=bytes([255])*17 if target=="7A" else VIN.encode()
+                replies={**{c:"OK" for c in kwp_live.SETUP+("ATTP5","ATSW00","ATSH81"+target+"F1","ATFI","ATPC")},
+                         "ATDPN":"5","ATI":"SIM","STDI":"SIM","VTVERS":"SIM","ATRV":"12.4V","2180":frame(identity_lab.payload(),ecu=ecu),
+                         "2181":frame((b"\x61\x81"+field+v.crc(field)).hex(),ecu=ecu)}
+                transports.append(SimTransport(replies))
+            pending=iter(transports)
+            r=v.fallback("SIM",0,{"status":"vin_unavailable","protocol_number":"5","ecus":["7A","6E"],"vehicle_requests_sent":2},
+                         rows,confirmed=True,factory=lambda *a:next(pending),delay=lambda _:None)
+            self.assertEqual(r["status"],"vin_read");self.assertEqual(r["vin"],VIN)
+            self.assertEqual(r["fallback_results"][0]["status"],"vin_blank_or_erased")
+            self.assertEqual(r["vins"][0]["ecu"],"6E")
+            self.assertEqual(r["vehicle_requests_sent"],6)
+            self.assertTrue(all(t.closed for t in transports))

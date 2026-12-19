@@ -38,6 +38,15 @@ class App:
         root.title("JoDiag | Werkstatt & Diagnose")
         root.geometry("1220x820");root.minsize(1000,720)
         ui_style.apply(root)
+        self.brand_icon=None
+        try:
+            assets=Path(__file__).resolve().parent/"assets"
+            self.window_icon=tk.PhotoImage(master=root,file=str(assets/"jodiag-64.png"))
+            self.brand_icon=tk.PhotoImage(master=root,file=str(assets/"jodiag-40.png"))
+            root.iconphoto(True,self.window_icon)
+        except (OSError,tk.TclError):
+            # Missing brand assets must not prevent diagnostic operation.
+            self.brand_icon=None
         self.paths=[];self.series=[];self.vehicles=[]
         self.obd_data=None;self.obd_source=None
         self.actions={};self.action_pages={};self.nav={}
@@ -53,7 +62,9 @@ class App:
             "QualityLab":"Simulationen, Testberichte und lokale Belegsicherung."}
         shell=ttk.Frame(root);shell.pack(fill="both",expand=True)
         sidebar=tk.Frame(shell,bg=ui_style.NAV,width=190);sidebar.pack(side="left",fill="y");sidebar.pack_propagate(False)
-        tk.Label(sidebar,text="JoDiag",bg=ui_style.NAV,fg="white",font=("TkDefaultFont",24,"bold"),anchor="w").pack(fill="x",padx=16,pady=(19,0))
+        brand=tk.Frame(sidebar,bg=ui_style.NAV);brand.pack(fill="x",padx=12,pady=(19,0))
+        if self.brand_icon is not None:tk.Label(brand,image=self.brand_icon,bg=ui_style.NAV,borderwidth=0).pack(side="left",padx=(0,5))
+        tk.Label(brand,text="JoDiag",bg=ui_style.NAV,fg="white",font=("TkDefaultFont",22,"bold"),anchor="w").pack(side="left")
         tk.Label(sidebar,text="WERKSTATT  /  DIAGNOSE",bg=ui_style.NAV,fg="#B6CEDD",font=("TkDefaultFont",8),anchor="w").pack(fill="x",padx=17,pady=(1,18))
         f=ttk.Frame(shell,padding=(16,12));f.pack(side="left",fill="both",expand=True)
         top=ttk.Frame(f);top.pack(fill="x")

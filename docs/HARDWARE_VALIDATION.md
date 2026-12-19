@@ -95,3 +95,22 @@ place. Partial successful VIN reads cannot establish a vehicle match
 if a subsequent session fails. This transition has only been simulated.
 References: https://www.scandoc.org/en/develop/elm327.html and
 https://eur-lex.europa.eu/legal-content/EN/TXT/HTML/?uri=CELEX%3A32002R1360
+
+## 2026-12-19: Renault VIN transition retest
+
+The a1b7b6e recovery candidate successfully reinitialized the targeted
+engine ECU after standard automatic discovery. Adapter voltage was
+11.9 V before and after the idle interval. FastInit reported BUS INIT:
+OK, and the STD_A identifiers matched the earlier observed values.
+The fixed VIN read returned a structurally valid response frame with
+the expected prefix and length, but the first VIN field byte was FF,
+which is not ASCII. The full field contents were not retained, so
+whether the whole field is erased cannot be established. The session
+closed successfully. No usable VIN, second ECU VIN result or actual
+vehicle association was obtained.
+
+The next candidate classifies structurally valid blank/erased or
+invalid-character VIN fields without interpreting them as a VIN.
+A separately enrolled observed ECU can then be checked after a clean
+session close. CRC or framing errors still fail closed. No retry or
+write is added. This behavior is simulated only.

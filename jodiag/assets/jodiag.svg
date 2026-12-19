@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <title>JoDiag – vehicle diagnostics</title>
+  <rect x="16" y="16" width="480" height="480" rx="112" fill="#10283E"/>
+  <rect x="25" y="25" width="462" height="462" rx="103" fill="none" stroke="#235674" stroke-width="8"/>
+  <g fill="none" stroke="#E8F0F6" stroke-width="24" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M92 232 L143 137 Q150 124 169 124 H343 Q362 124 369 137 L420 232"/>
+    <path d="M92 232 Q76 244 76 268 V344 Q76 360 92 360 H420 Q436 360 436 344 V268 Q436 244 420 232"/>
+    <path d="M92 232 H420"/>
+  </g>
+  <g fill="#E8F0F6">
+    <rect x="100" y="348" width="60" height="46" rx="14"/>
+    <rect x="352" y="348" width="60" height="46" rx="14"/>
+  </g>
+  <path d="M111 296 H176 L209 268 L247 326 L283 267 L310 296 H401" fill="none" stroke="#59E6DB" stroke-width="20" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
