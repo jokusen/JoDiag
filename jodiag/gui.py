@@ -22,7 +22,8 @@ from .connect_gui import ConnectDialog
 from .multi_chart import MultiChart
 from .dtc_info import summarize as summarize_dtc
 from .reports import build as build_report, save as save_report
-from . import ev, measure_import
+from . import ev, measure_import, canze_log, canze_data
+from .simulator import run_all
 from .print_report import save_html
 from .history import list_reports,read as read_report,compare as compare_reports
 
@@ -69,6 +70,10 @@ class App:
         ttk.Button(sources,text="Zoe / EV Messdaten",command=self.ev_data).pack(side="left")
         ttk.Button(sources,text="JoMeasure-Datei",command=self.measure_data).pack(side="left")
         ttk.Button(sources,text="Bericht druckbar exportieren",command=self.print_report).pack(side="left")
+        testbar=ttk.Frame(f);testbar.pack(fill="x",pady=4)
+        ttk.Button(testbar,text="CanZE-Feldprotokoll",command=self.canze).pack(side="left")
+        ttk.Button(testbar,text="CanZE-Fahrprotokoll",command=self.canze_drive).pack(side="left")
+        ttk.Button(testbar,text="Diagnose-Simulation (offline)",command=self.simulate).pack(side="left")
         self.listbox=tk.Listbox(f,height=4);self.listbox.pack(fill="x",pady=5)
         row=ttk.Frame(f);row.pack(fill="x")
         self.fields={}
@@ -203,6 +208,20 @@ class App:
             self.series=module.series(data)
             return module.analyze(data)
         self.safe(run)
+    def canze(self):self.import_canze(canze_log)
+    def canze_drive(self):self.import_canze(canze_data)
+    def import_canze(self,module):
+        p=filedialog.askopenfilename(filetypes=[("CanZE Protokoll","*.log *.csv")])
+        if not p:return
+        def run():
+            self.obd_data=None;self.obd_source=None;self.series=[]
+            rows=module.load(p)
+            self.series=module.series(rows)
+            return module.analyze(rows)
+        self.safe(run)
+    def simulate(self):
+        self.obd_data=None;self.obd_source=None;self.series=[]
+        self.safe(lambda:{"kind":"simulation","results":run_all()})
     def ev_data(self):self.import_external(ev)
     def measure_data(self):self.import_external(measure_import)
     def print_report(self):

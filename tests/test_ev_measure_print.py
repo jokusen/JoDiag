@@ -71,6 +71,6 @@ class PrintTests(unittest.TestCase):
             p=Path(d)/"report.html";save_html(p,self.fixture())
             with self.assertRaises(FileExistsError):save_html(p,self.fixture())
     def test_glossary(self):
-        self.assertEqual(len(GLOSSARY),24)
+        self.assertEqual(len(GLOSSARY),58)
         self.assertTrue(explain("P0563")["known"])
         self.assertFalse(explain("P1999")["known"])

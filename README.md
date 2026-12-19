@@ -209,7 +209,7 @@ Offline multi-frame CAN decoding remains available. No Mode 04 or other
 write service is implemented. A successful empty code list is different
 from no response, a failed request, or an unqueried ECU.
 
-The German glossary is a small independently worded starter set of 12
+The German glossary is a independently worded starter set of 58
 standard codes, with general diagnostic checks, not a component failure
 verdict. Unknown codes remain unknown. References for the glossary:
 - https://kuttuning.com/en/dtc-codes
@@ -327,8 +327,7 @@ No settings are saved or connected automatically.
 
 The new **Zoe / EV Messdaten** importer accepts the independent
 `jodiag.ev.v1` JSON contract. CanZE is a useful reference for the
-measurement categories (https://github.com/fesch/CanZE); its native log
-format is not implemented here. Explicit source, vehicle variant,
+measurement categories (https://github.com/fesch/CanZE); two native log formats are supported separately as described below. Explicit source, vehicle variant,
 recorded/simulation status, current and power sign conventions, and
 units are required. No CAN IDs, OEM scaling or cell count are guessed.
 An observed partial cell-voltage spread is marked partial; the
@@ -346,7 +345,7 @@ of a selected local OBD report. Open it locally in a browser to print
 or use its PDF printing feature. Existing files are not overwritten;
 no external assets or uploads. The JSON remains the original report.
 
-The German glossary now has 24 entries (see also
+The German glossary now has 58 entries (see also
 https://amecu.de/obd-fehlercodes/ and
 https://www.ghostdiag.de/pages/fehlercodes). These are general
 definitions and checks, not OEM-specific diagnoses.
@@ -354,3 +353,48 @@ definitions and checks, not OEM-specific diagnoses.
 Vendor LPG acquisition requirements are documented in
 `docs/LPG_VENDOR_PREPARATION.md`; no actual vendor protocol or
 hardware release is claimed.
+
+### Native CanZE logs and offline diagnostic simulator
+
+Reviewed upstream source at revision
+`e9554a6081187b034ff79d032e2eaeb94c1206b1`:
+- https://github.com/fesch/CanZE/blob/e9554a6081187b034ff79d032e2eaeb94c1206b1/app/src/main/java/lu/fisch/canze/classes/FieldLogger.java
+- https://github.com/fesch/CanZE/blob/e9554a6081187b034ff79d032e2eaeb94c1206b1/app/src/main/java/lu/fisch/canze/classes/DataLogger.java
+- https://github.com/fesch/CanZE/blob/e9554a6081187b034ff79d032e2eaeb94c1206b1/app/src/main/java/lu/fisch/canze/actors/Field.java
+- https://github.com/fesch/CanZE/blob/e9554a6081187b034ff79d032e2eaeb94c1206b1/app/src/main/res/values/strings.xml
+
+**CanZE-Feldprotokoll** accepts the native FieldLogger header
+Datetime,SID,Name,Value,Unit and the upstream 17-digit local time
+format. Unquoted commas in values or labels are ambiguous and rejected.
+Series are separated by SID, label and reported unit. Missing/non-numeric
+values are not zeros. The phone-local clock is relative, not assigned
+an invented timezone. A backward clock jump requires a split log.
+Reported units are not independently validated (e.g. miles-mode caveats).
+
+**CanZE-Fahrprotokoll** accepts the headerless 13-column semicolon
+DataLogger layout. Relative time uses the shifted epoch field
+(256 ms per tick). Source strings are preserved. Only values with
+explicit printed units are graphed, including the current stored
+in the upstream variable named var_dcPwr. The separate dcPwr variable
+can represent different quantities and is deliberately not graphed.
+Repeated cached values are not proof of fresh synchronous measurements.
+Neither format reconstructs simultaneous cell snapshots, issues OEM
+requests, or identifies a vehicle automatically. Tests use synthetic
+source-format fixtures, not a customer's real log or every app version.
+
+**Diagnose-Simulation (offline)** or
+`python -m jodiag.simulator` runs eleven deterministic scenarios through
+the actual capture runner, parser and replay path, using an in-memory
+transport and disposable temporary recordings. Only simulation summaries
+remain; no simulated capture is attached to a vehicle report. Scenarios
+cover normal data, multiple ECUs, multi-frame DTCs, no data, negative
+response, wrong PID, truncation, adapter setup rejection, unsupported
+PID, disconnect and cancellation. The simulator never opens a physical
+adapter or network socket.
+
+Additional general DTC definitions were checked against:
+https://www.scangauge2.de/en/obdii ,
+https://www.ghostdiag.de/pages/fehlercodes and
+https://www.202tech.com/howto/enginecodes2.html .
+German descriptions and general check suggestions are independently
+worded. Unknown and OEM-specific codes still require appropriate data.

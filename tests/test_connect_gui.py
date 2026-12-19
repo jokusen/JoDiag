@@ -93,3 +93,13 @@ class ConnectGuiTests(unittest.TestCase):
         self.assertEqual(str(self.dialog.run_button.cget("state")),"disabled")
         self.dialog.mode.set("Serial");self.dialog.update_mode()
         self.assertEqual(str(self.dialog.run_button.cget("state")),"normal")
+
+    def test_simulation_not_vehicle_report(self):
+        from jodiag.gui import App
+        app=App(self.root)
+        app.obd_data=[{"command":"03","records":[]}]
+        app.obd_source="live_recording"
+        app.simulate()
+        self.assertIsNone(app.obd_data)
+        self.assertIsNone(app.obd_source)
+        self.assertIn('"kind": "simulation"',app.out.get("1.0","end"))
