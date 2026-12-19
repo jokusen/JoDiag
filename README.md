@@ -1229,3 +1229,25 @@ redistribution or automatic repair verdict is performed.
 Keep generated indexes and source documents in private local storage;
 the repository contains only the implementation, pre-existing reference
 metadata and synthetic test fixtures.
+
+### Private PDF review and diagnostic reading context
+
+Datenbanken / PDF-Fundstellen prüfen indexes physical PDF page
+numbers and keyword excerpts (troubleshooting, circuits, power,
+protection, measurement and safety). Local Poppler pdfinfo and
+pdftotext are optional dependencies, already available on the Linux
+development host; install them separately on other systems.
+The importer takes a bounded snapshot and fingerprint, uses timeouts,
+and flags pages with little extractable text for visual review.
+It does not perform OCR, interpret schematic connections, validate
+tables or promote extracted instructions automatically. The Python
+API can create an unreviewed knowledge card only after explicit
+manual confirmation of the original page and unchanged file hash.
+Keep PDFs and generated excerpts in private storage.
+
+Datenbanken / Fachwissen zur Fehlersuche retrieves advisory
+references by topic (including audio amplifier repair), exact
+user-asserted scope or opted-in general context. The hypothesis
+simulation can optionally attach simulation-only reading context.
+References never change evidence, hypothesis scores or test rankings.
+Real reference material remains separate from synthetic evidence.

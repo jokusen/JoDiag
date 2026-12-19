@@ -30,7 +30,7 @@ from .history import list_reports,read as read_report,compare as compare_reports
 from . import ui_style
 from .ui_results import ResultView
 from .auto_vehicle_gui import AutoDialog
-from . import auto_vehicle, vin_links, icarsoft_history, icarsoft_vin_evidence, icarsoft_scn, ecu_catalog, obdb_decode, scan_plan, virtual_scan, dynamic_lab, hypothesis_lab, knowledge_store
+from . import auto_vehicle, vin_links, icarsoft_history, icarsoft_vin_evidence, icarsoft_scn, ecu_catalog, obdb_decode, scan_plan, virtual_scan, dynamic_lab, hypothesis_lab, knowledge_store, document_review, knowledge_bridge
 
 class App:
     def __init__(self,root):
@@ -126,7 +126,7 @@ class App:
         buttons("Datenbanken",[
             ("Datenbank hinzufügen",self.add),("Übersetzungsabdeckung",self.audit),("ECU-Liste vergleichen",self.batch),
             ("Renault-Projektübersicht",self.renault),("CanZE-Signalkatalog",self.signal_catalog),("Offene ECU-Referenzen prüfen",self.ecu_reference_review),("OBDb-Messwert offline prüfen",self.obdb_payload_review),("Hersteller-Fehlercode",self.oem_lookup),
-            ("Diagnosewissen",self.diagnostic_knowledge),("Lokales Fachwissen öffnen",self.local_knowledge_open),("Wissensindex durchsuchen",self.knowledge_search),("Wissensindex bearbeiten",self.knowledge_edit)])
+            ("Diagnosewissen",self.diagnostic_knowledge),("Lokales Fachwissen öffnen",self.local_knowledge_open),("Wissensindex durchsuchen",self.knowledge_search),("Wissensindex bearbeiten",self.knowledge_edit),("PDF-Fundstellen prüfen",self.pdf_review),("Fachwissen zur Fehlersuche",self.knowledge_context)])
         buttons("Renault",[
             ("KWP-Adresskandidaten",self.address_candidates),("Renault Identifikation offline",self.renault_id_match),("DDT-Messwertdefinitionen",self.ddt_values),
             ("DDT-Fehlercode nachschlagen",self.ddt_fault),("DDT-Fehlerantwort offline",self.ddt_fault_payload),("ECU-Projektabdeckung",self.project_coverage),
@@ -314,6 +314,24 @@ class App:
         kind=simpledialog.askstring("Herkunft","recorded oder simulation",parent=self.root)
         if kind is None:return
         self.safe(lambda:ddt_fault_response.decode(*selected,raw.strip(),kind=kind.strip()))
+    def pdf_review(self):
+        p=filedialog.askopenfilename(title="Privates PDF",filetypes=[("PDF","*.pdf")])
+        if not p:return
+        rights=simpledialog.askstring("Quelle","Lizenz / Nutzungsrecht (z.B. private Referenz, Weitergabe ungeklärt)",parent=self.root)
+        if not rights:return
+        self.safe(lambda:document_review.extract(p,rights))
+    def knowledge_context(self):
+        def run():
+            d=self._knowledge_index()
+            model=simpledialog.askstring("Diagnosethema",", ".join(knowledge_bridge.TOPICS),parent=self.root)
+            if not model:return {"status":"cancelled"}
+            scope=None
+            if messagebox.askyesno("Geltungsbereich","Exakte Fahrzeug-/ECU-Variante eingeben?",parent=self.root):
+                scope=self._knowledge_scope()
+                if scope is None:return {"status":"cancelled"}
+            general=messagebox.askyesno("Allgemeine Hinweise","Auch allgemeine Hinweise anzeigen?",parent=self.root)
+            return knowledge_bridge.context(d,model.strip(),scope=scope,include_general=general)
+        self.safe(run)
     def _knowledge_index(self):
         p=filedialog.askopenfilename(title="Wissensindex öffnen (Abbrechen: vorhandenes Basiswissen)",filetypes=[("JSON","*.json")])
         return knowledge_store.load(p) if p else knowledge_store.seed()
@@ -755,6 +773,10 @@ class App:
         def run():
             data=dynamic_lab.make(choice.strip())
             result=hypothesis_lab.from_dynamic(data)
+            index=None
+            if messagebox.askyesno("Simulationswissen","Passenden privaten Wissensindex als Lesekontext hinzufügen? Reale Referenzen bleiben von der Simulation getrennt.",parent=self.root):
+                index=self._knowledge_index()
+                result=knowledge_bridge.attach(result,index,include_general=True)
             self.obd_data=None;self.obd_source=None;self.series=[]
             self.vehicle.set("");self.fields["Projekt"].delete(0,"end")
             for _ in range(12):
@@ -769,6 +791,7 @@ class App:
                 outcome=simpledialog.askstring("Synthetisches Messergebnis",", ".join(selected["possible_observations"]+["unknown"]),parent=self.root,initialvalue="unknown")
                 if outcome is None:break
                 result=hypothesis_lab.review(result["model"],result["observations"]+[hypothesis_lab.evidence(selected["test"],outcome.strip(),"manually entered synthetic result")])
+                if index is not None:result=knowledge_bridge.attach(result,index,include_general=True)
             return result
         self.safe(run)
     def hypothesis_repeat(self):
