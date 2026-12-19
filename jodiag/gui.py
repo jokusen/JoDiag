@@ -23,7 +23,7 @@ from .multi_chart import MultiChart
 from .dtc_info import summarize as summarize_dtc
 from .reports import build as build_report, save as save_report
 from . import ev, measure_import, canze_log, canze_data
-from . import canze_catalog, oem_dtc, quality, test_report, renault_decode, ddt_address, lambda_review, knowledge, measure_compare, workshop, reference_profiles, renault_kwp_id, inspection_plan, ddt_offline, project_inventory, ddt_terms, ddt_fault_response, ecu_inspection, renault_reads
+from . import canze_catalog, oem_dtc, quality, test_report, renault_decode, ddt_address, lambda_review, knowledge, measure_compare, workshop, reference_profiles, renault_kwp_id, inspection_plan, ddt_offline, project_inventory, ddt_terms, ddt_fault_response, ecu_inspection, renault_reads, ddt_compare
 from .assistant import plan as diagnosis_plan
 from .print_report import save_html
 from .history import list_reports,read as read_report,compare as compare_reports
@@ -48,7 +48,7 @@ class App:
         self.vehicle.bind("<<ComboboxSelected>>",self.select_vehicle)
         self.tabs=ttk.Notebook(f);self.tabs.pack(fill="x",pady=6)
         pages={}
-        for name in ("Diagnose","Messwerte","Fahrzeugsysteme","Datenbanken","QualityLab"):
+        for name in ("Diagnose","Messwerte","Fahrzeugsysteme","Datenbanken","Renault","QualityLab"):
             page=ttk.Frame(self.tabs,padding=8);self.tabs.add(page,text=name);pages[name]=page
         self.actions={}
         def buttons(page,items):
@@ -76,9 +76,10 @@ class App:
         buttons(db,[("Datenbank hinzufügen",self.add),("Übersetzungsabdeckung",self.audit),
             ("ECU-Liste vergleichen",self.batch),("Renault-Projektübersicht",self.renault),
             ("CanZE-Signalkatalog",self.signal_catalog),("Hersteller-Fehlercode",self.oem_lookup),
-            ("KWP-Adresskandidaten",self.address_candidates),("Renault Identifikation offline",self.renault_id_match),("Diagnosewissen",self.diagnostic_knowledge),("DDT-Messwertdefinitionen",self.ddt_values),("DDT-Fehlercode nachschlagen",self.ddt_fault),("DDT-Fehlerantwort offline",self.ddt_fault_payload),("ECU-Projektabdeckung",self.project_coverage),("OEM-Leseprüfung vorbereiten",self.oem_read_preflight)])
+            ("Diagnosewissen",self.diagnostic_knowledge)])
+        buttons(pages["Renault"],[("KWP-Adresskandidaten",self.address_candidates),("Renault Identifikation offline",self.renault_id_match),("DDT-Messwertdefinitionen",self.ddt_values),("DDT-Fehlercode nachschlagen",self.ddt_fault),("DDT-Fehlerantwort offline",self.ddt_fault_payload),("ECU-Projektabdeckung",self.project_coverage),("OEM-Leseprüfung vorbereiten",self.oem_read_preflight),("DDT-Quellen vergleichen",self.ddt_sources_compare),("DDT-Layouts vergleichen",self.ddt_layout_compare)])
         self.listbox=tk.Listbox(pages["Datenbanken"],height=3);self.listbox.pack(fill="x",pady=5)
-        row=ttk.Frame(pages["Datenbanken"]);row.pack(fill="x")
+        row=ttk.LabelFrame(f,text="DDT / Renault – gemeinsamer Datenbankfilter",padding=4);row.pack(fill="x")
         self.fields={}
         for i,(name,default) in enumerate([("Projekt","x65"),("Gruppe","Injection"),("Diag",""),("Supplier",""),("Soft",""),("Version","")]):
             ttk.Label(row,text=name).grid(row=0,column=i,sticky="w")
@@ -205,6 +206,17 @@ class App:
         kind=simpledialog.askstring("Herkunft","recorded oder simulation",parent=self.root)
         if kind is None:return
         self.safe(lambda:ddt_fault_response.decode(*selected,raw.strip(),kind=kind.strip()))
+    def ddt_sources_compare(self):
+        paths=filedialog.askopenfilenames(title="Lokale DDT-Indizes",filetypes=[("DDT XML / ZIP","*.xml *.zip")])
+        if not paths:return
+        self.safe(lambda:ddt_compare.indexes(paths,self.fields["Projekt"].get(),self.fields["Gruppe"].get(),
+                   [self.fields[k].get() for k in ("Diag","Supplier","Soft","Version")]))
+    def ddt_layout_compare(self):
+        a=self.select_ddt_definition()
+        if not a:return
+        b=self.select_ddt_definition()
+        if not b:return
+        self.safe(lambda:ddt_compare.compare_definitions(a,b))
     def oem_read_preflight(self):
         selected=self.select_ddt_definition()
         if not selected:return

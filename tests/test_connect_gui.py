@@ -108,7 +108,7 @@ class ConnectGuiTests(unittest.TestCase):
         from jodiag.gui import App
         app=App(self.root)
         self.assertEqual([app.tabs.tab(t,"text") for t in app.tabs.tabs()],
-                         ["Diagnose","Messwerte","Fahrzeugsysteme","Datenbanken","QualityLab"])
+                         ["Diagnose","Messwerte","Fahrzeugsysteme","Datenbanken","Renault","QualityLab"])
         self.assertIn("Renault Offline-Dekodierung",app.actions)
         app.obd_data=[{"command":"03","records":[{"status":"ok","ecu":"7E8","codes":["P0133"]}]}]
         app.diagnosis_assistant()

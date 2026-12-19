@@ -768,3 +768,29 @@ to block. The GUI only prepares the preflight; actual capture remains
 an experimental explicit CLI action. Twelve new synthetic end-to-end
 scenarios cover valid reads and blocked/failing communication. German
 exact-name glossary now covers 54 entries; unknowns remain original.
+
+### Renault source deduplication and layout comparison
+
+DDT-Quellen vergleichen compares exact ECU identifiers across local
+indexes and reports duplicate index hashes. ECU-Projektabdeckung counts
+identical index content only once, while retaining the source names.
+Distinct index hashes alone do not prove independent provenance.
+DDT-Layouts vergleichen checks the supported numeric/enum subset:
+response prefix, minimum length, field offsets, widths, endian,
+scaling, units and enumeration contents. Identical layout or file hashes
+do not establish compatibility of an unmatched software revision.
+The exact-identity live gate is unchanged.
+
+Renault-specific functions have their own tab and share the visible
+database filter. The curated glossary now has 90 exact entries.
+Four additional synthetic multi-ECU scenarios exercise isolated sessions
+on a virtual bus: normal, wrong responder, missing ECU and revision
+mismatch. Total QualityLab scenarios: 78.
+
+Further source references:
+- https://github.com/cedricp/ddt4all (open-source diagnostic application)
+- https://gitlab.com/py_ren/pyren (Renault diagnostic application; CLIP/DDT
+  data are separate and must be obtained legitimately)
+
+No manufacturer databases are bundled or fetched from unofficial
+archives. Exact missing revisions remain unverified.
