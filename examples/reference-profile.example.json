@@ -1,0 +1,36 @@
+{
+  "schema": "jodiag.reference.v1",
+  "kind": "simulation",
+  "scope": {
+    "project": "synthetic",
+    "address": "7A",
+    "DiagVersion": "1",
+    "Supplier": "ABC",
+    "Soft": "0001",
+    "Version": "0002",
+    "protocol": "kwp_fast"
+  },
+  "source": "Synthetic test fixture; not vehicle limits",
+  "conditions_note": "Synthetic warm stationary state",
+  "conditions": {
+    "rpm": [
+      700,
+      900
+    ],
+    "coolant_c": [
+      80,
+      95
+    ],
+    "normal_closed_loop": true
+  },
+  "rules": [
+    {
+      "channel": "O2-Sensorsignal 1",
+      "unit": "V",
+      "lower": 0.1,
+      "upper": 0.9,
+      "min_samples": 3,
+      "max_gap_s": 2
+    }
+  ]
+}

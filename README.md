@@ -638,3 +638,34 @@ descriptive min/max/mean differences, excluding missing or invalid
 channels; DTC comparisons use observed responses only. No absence
 of a DTC or numerical difference is a proof of repair success.
 No ECU commands are involved. No new vehicle data is published.
+
+### Scope-aware reference profiles and targeted GUI
+
+The reference profile format jodiag.reference.v1 permits local,
+source-documented numeric ranges with an exact manually associated
+project, ECU address, four ECU identity fields and KWP protocol.
+It also requires RPM and coolant ranges, an explicit flag for requiring
+normal closed loop (false means not required), sample counts, maximum
+sampling gap and manual confirmation of the other operating conditions.
+Missing context, sparse samples, mismatched source or target block the
+comparison. The result is a descriptive observation, not a component
+verdict. Session-wide asynchronous state does not establish simultaneous
+operating conditions. The example profile is synthetic and cannot be
+used with recorded data. No verified Clio-specific numeric profile is
+bundled. The actual manufacturer reference must be provided locally.
+
+The offline Renault identification dialog checks recorded STD_A frames
+and compares the four decoded identifiers against a selected DDT index
+and group/project. ASCII supplier encoding is required for matching;
+unknown encodings and ambiguous matches are not silently resolved.
+An exact database match does not establish vehicle identity, physical
+compatibility or write permissions. No OEM requests are transmitted.
+
+The serial connection dialog now exposes the previously CLI-only
+physical FastInit target and focused capture options. Validation rejects
+incompatible protocol, missing target and excessive PIDs. Hardware
+validation of these two modes remains pending.
+
+Eight new synthetic reference scenarios cover in-range, out-of-range,
+cold, open loop, missing data, sparse sampling, unconfirmed conditions
+and wrong target. Total QualityLab scenarios: 46.

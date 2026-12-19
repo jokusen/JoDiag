@@ -56,9 +56,15 @@ class ConnectDialog:
         ttk.Label(f, text="Standardisierte OBD-Leseabfragen – Protokoll bewusst wählen").pack(anchor="w")
         self.protocol=ttk.Combobox(f,values=("CAN 11 Bit / 500 kbit/s","KWP2000 FastInit","KWP2000 5 Baud"),state="readonly",width=30)
         self.protocol.current(0);self.protocol.pack(anchor="w")
+        target_line=ttk.Frame(f);target_line.pack(fill="x",pady=3)
+        ttk.Label(target_line,text="FastInit: ECU-Adresse (optional, hex)").pack(side="left")
+        self.target=ttk.Entry(target_line,width=5);self.target.pack(side="left",padx=4)
+        self.focused=tk.BooleanVar(value=False)
+        self.focus_button=ttk.Checkbutton(target_line,text="Schnell (1–2 PIDs)",variable=self.focused)
+        self.focus_button.pack(side="left")
         self.log_protocol=0
         self.pids = {}
-        self.controls = [self.refresh, self.check, self.protocol]
+        self.controls = [self.refresh, self.check, self.protocol,self.target,self.focus_button]
         for c in sorted(READS - {"0100"}):
             var = tk.BooleanVar(value=False)
             pid = int(c[2:], 16)
@@ -190,12 +196,19 @@ class ConnectDialog:
             read_dtc = self.dtc.get()
             multiframe=self.multiframe.get()
             protocol=self.protocol.current()
+            target=self.target.get().strip().upper() or None
+            focused=self.focused.get()
+            if target or focused:
+                if protocol!=1 or mode!="Serial":raise ValueError("Einzelsteuergerät nur seriell mit FastInit")
+                kwp_live.validate_target(target)
+                if focused and (target is None or read_dtc or not 1<=len(commands)<=2):
+                    raise ValueError("Schnellmodus: Zieladresse, 1–2 PIDs, keine Fehlercodeabfrage")
             if protocol not in (0,1,2):raise ValueError("Protokoll auswählen")
             if protocol and mode!="Serial":raise ValueError("KWP aktuell nur seriell")
             if protocol and multiframe:raise ValueError("CAN Flow Control ist nicht für KWP verfügbar")
             if multiframe and not read_dtc:raise ValueError("Mehrteilige Antworten erfordern Fehlercodeabfrage")
             if not messagebox.askyesno("Experimentelle Fahrzeugabfrage",
-                f"Nur bei sicher abgestelltem Fahrzeug und bewusst gewähltem Protokoll: {self.protocol.get()}. "
+                f"Nur bei sicher abgestelltem Fahrzeug und bewusst gewähltem Protokoll: {self.protocol.get()}. Ziel: {target or 'Standard'}, Schnellmodus: {focused}. "
                 "Adapter zuvor prüfen, andere Diagnoseprogramme schließen. Adaptereinstellungen werden geändert. Bei Mehrrahmen sendet der Adapter Flow-Control-Frames. "
                 "Keine Codierung oder Löschfunktion. Wirklich starten?", parent=self.window):
                 return
@@ -211,7 +224,7 @@ class ConnectDialog:
             opts={"confirmed":True,"read_dtc":read_dtc,"cancelled":self.stop_event.is_set,
                   "notify":lambda r:self.events.put(("row",r))}
             if protocol:
-                self.start(lambda:kwp_live.capture(port,baud,p,"fast" if protocol==1 else "slow",commands,samples,**opts),True)
+                self.start(lambda:kwp_live.capture(port,baud,p,"fast" if protocol==1 else "slow",commands,samples,target=target,focused=focused,**opts),True)
             else:
                 self.start(lambda:capture(port,baud,p,commands,samples,multiframe=multiframe,**extra,**opts),True)
         except Exception as exc:

@@ -21,3 +21,22 @@ def decode(raw,target):
             "supplier_hex":d[8:11].hex().upper(),"software":d[16:18].hex().upper(),
             "version":d[18:20].hex().upper(),"payload_hex":d.hex(" ").upper(),
             "identity_verified":False,"note":"STD_A offsets; verify against selected local ECU definition and exact database identifiers."}
+
+def match_index(raw,target,root,group,project):
+    """Match all four decoded fields, preserving ambiguity and revision differences."""
+    from .database import compare
+    if not isinstance(group,str) or not group.strip() or not isinstance(project,str) or not project.strip():
+        raise ValueError("Explicit group and project required")
+    r=decode(raw,target)
+    if r["status"]!="candidate_identifiers":
+        return {**r,"matches":[]}
+    supplier=bytes.fromhex(r["supplier_hex"])
+    if any(not 32<=v<=126 for v in supplier) or not supplier.strip():
+        return {**r,"matches":[],"status":"supplier_encoding_unconfirmed"}
+    ids=[r["diagnostic_version"],supplier.decode("ascii").strip(),r["software"],r["version"]]
+    hits=compare(root,group,ids,project)
+    exact=[h for h in hits if h["exact"] and h["project_match"]]
+    files=sorted({h["file"] for h in exact if h["file"]})
+    return {**r,"identifiers":ids,"group":group,"project":project,"matches":hits[:50],
+            "exact_files":files,"match_status":"single_exact_file" if len(files)==1 else "ambiguous" if len(files)>1 else "unconfirmed",
+            "identity_verified":False,"write_compatibility_verified":False}

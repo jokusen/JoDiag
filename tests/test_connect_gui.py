@@ -151,3 +151,33 @@ class ConnectGuiTests(unittest.TestCase):
             app.workshop_create()
             error.assert_called_once()
             create.assert_not_called()
+
+    def test_focused_gui_rejects_missing_target_before_io(self):
+        self.dialog.protocol.current(1)
+        self.dialog.focused.set(True)
+        self.dialog.pids["0114"].set(True)
+        with patch("jodiag.connect_gui.kwp_live.capture") as capture:
+            self.dialog.run_capture()
+            capture.assert_not_called()
+        self.assertIn("Zieladresse",self.dialog.status.get())
+
+    def test_focused_gui_simulated_target(self):
+        from jodiag import kwp_live,kwp_lab
+        from jodiag.simulator import SimTransport
+        p=Path(self.tmp.name)/"focused.jsonl"
+        t=SimTransport({**{c:"OK" for c in kwp_live.SETUP+("ATTP5","ATSW00","ATSH817AF1","ATPC")},
+                        "0100":kwp_lab.frame("41 00 00 00 10 00",ecu=0x7a),
+                        "0114":kwp_lab.frame("41 14 50 80",ecu=0x7a)})
+        self.dialog.protocol.current(1);self.dialog.target.insert(0,"7A")
+        self.dialog.focused.set(True);self.dialog.pids["0114"].set(True)
+        real=kwp_live.capture
+        def simulated(*a,**kw):
+            return real(*a,**kw,factory=lambda *args:t,delay=lambda _:None)
+        with patch("jodiag.connect_gui.messagebox.askyesno",return_value=True),patch(
+            "jodiag.connect_gui.filedialog.asksaveasfilename",return_value=str(p)),patch(
+            "jodiag.connect_gui.kwp_live.capture",side_effect=simulated):
+            self.dialog.run_capture();self.finish()
+        self.assertEqual(self.dialog.status.get(),"Beendet: ok")
+        self.dialog.view()
+        self.assertEqual(self.rows[-1]["target"],"7A")
+        self.assertEqual(self.rows[-1]["records"][0]["value"],.4)

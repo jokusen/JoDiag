@@ -23,7 +23,7 @@ from .multi_chart import MultiChart
 from .dtc_info import summarize as summarize_dtc
 from .reports import build as build_report, save as save_report
 from . import ev, measure_import, canze_log, canze_data
-from . import canze_catalog, oem_dtc, quality, test_report, renault_decode, ddt_address, lambda_review, knowledge, measure_compare, workshop
+from . import canze_catalog, oem_dtc, quality, test_report, renault_decode, ddt_address, lambda_review, knowledge, measure_compare, workshop, reference_profiles, renault_kwp_id
 from .assistant import plan as diagnosis_plan
 from .print_report import save_html
 from .history import list_reports,read as read_report,compare as compare_reports
@@ -66,7 +66,7 @@ class App:
             ("Werkstattakte anlegen",self.workshop_create),("Werkstattakte bearbeiten",self.workshop_edit),("Vorher / Nachher",self.workshop_compare)])
         buttons(pages["Messwerte"],[
             ("Messwertverlauf",self.chart),("Messwertvergleich",self.multi_chart),
-            ("Messwertprüfung",self.check_measurements),("Lambda-Auswertung",self.lambda_analysis),("JoMeasure-Datei",self.measure_data),("OBD + Messgerät vergleichen",self.compare_measurement)])
+            ("Messwertprüfung",self.check_measurements),("Sollwertprofil prüfen",self.reference_check),("Lambda-Auswertung",self.lambda_analysis),("JoMeasure-Datei",self.measure_data),("OBD + Messgerät vergleichen",self.compare_measurement)])
         buttons(pages["Fahrzeugsysteme"],[
             ("Zoe / EV Messdaten",self.ev_data),("CanZE-Feldprotokoll",self.canze),
             ("CanZE-Fahrprotokoll",self.canze_drive),("Renault Offline-Dekodierung",self.decode_renault),
@@ -76,7 +76,7 @@ class App:
         buttons(db,[("Datenbank hinzufügen",self.add),("Übersetzungsabdeckung",self.audit),
             ("ECU-Liste vergleichen",self.batch),("Renault-Projektübersicht",self.renault),
             ("CanZE-Signalkatalog",self.signal_catalog),("Hersteller-Fehlercode",self.oem_lookup),
-            ("KWP-Adresskandidaten",self.address_candidates),("Diagnosewissen",self.diagnostic_knowledge)])
+            ("KWP-Adresskandidaten",self.address_candidates),("Renault Identifikation offline",self.renault_id_match),("Diagnosewissen",self.diagnostic_knowledge)])
         self.listbox=tk.Listbox(pages["Datenbanken"],height=3);self.listbox.pack(fill="x",pady=5)
         row=ttk.Frame(pages["Datenbanken"]);row.pack(fill="x")
         self.fields={}
@@ -139,6 +139,29 @@ class App:
         if not ecu:return
         roles=messagebox.askyesno("Sondenposition bestätigt?","Ist Signal 1 die Vor-Kat-Regelsonde und Signal 2 die Nach-Kat-Monitorsonde?",parent=self.root)
         self.safe(lambda:lambda_review.review(self.obd_data,ecu.strip().upper(),roles_confirmed=roles))
+    def reference_check(self):
+        if not self.obd_data:
+            messagebox.showinfo("JoDiag","Zuerst echte Aufzeichnung laden");return
+        p=filedialog.askopenfilename(title="Lokales Hersteller-Sollwertprofil",filetypes=[("JSON","*.json")])
+        if not p:return
+        def run():
+            profile=reference_profiles.load(p)
+            identity={}
+            for key in reference_profiles.SCOPES:
+                v=simpledialog.askstring("Tatsächliche ECU-Kennung",key,parent=self.root)
+                if v is None:return {"status":"cancelled"}
+                identity[key]=v
+            ok=messagebox.askyesno("Prüfbedingungen",profile["conditions_note"]+"\nAlle Bedingungen manuell bestätigt?",parent=self.root)
+            return reference_profiles.evaluate(self.obd_data,profile,identity,kind="recorded",conditions_confirmed=ok)
+        self.safe(run)
+    def renault_id_match(self):
+        p=filedialog.askopenfilename(title="Lokaler DDT-Index",filetypes=[("DDT","*.xml *.zip")])
+        if not p:return
+        raw=simpledialog.askstring("Offline-Identifikation","Aufgezeichneter KWP-Rahmen mit Header und Prüfsumme",parent=self.root)
+        if not raw:return
+        target=simpledialog.askstring("Offline-Identifikation","Explizite Quelladresse",parent=self.root)
+        if not target:return
+        self.safe(lambda:renault_kwp_id.match_index(raw,target.strip().upper(),load(p),self.fields["Gruppe"].get(),self.fields["Projekt"].get()))
     def address_candidates(self):
         if not self.obd_data:
             messagebox.showinfo("JoDiag","Zuerst KWP-Aufzeichnung laden");return
