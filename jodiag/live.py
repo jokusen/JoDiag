@@ -122,6 +122,10 @@ def replay_recording(path):
             if i >= 10000:
                 raise ValueError("Too many transactions")
             row = json.loads(line)
+            if i==0 and row.get("protocol") in ("kwp_fast","kwp_slow"):
+                from .kwp_live import replay
+                return replay(p)
+            if "protocol" in row:raise ValueError("Mixed or unknown recording protocol")
             command = row["command"]
             if command not in ALLOWED:
                 raise ValueError("Unsupported recording command")

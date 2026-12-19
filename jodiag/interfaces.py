@@ -3,8 +3,8 @@
 PROFILES=(
     {"id":"elm_probe","name":"ELM / Vgate adapter probe","transport":"serial, explicit port","state":"physical_adapter_probe_verified",
      "readiness":"Adapter-only information commands verified on vLinker FS r2, USB, 115200 baud; vehicle connection unverified."},
-    {"id":"elm_kwp","name":"ELM-compatible / KWP2000","transport":"serial, OBD","state":"offline_decoder",
-     "readiness":"Recorded short KWP frames supported; live KWP not implemented in JoDiag."},
+    {"id":"elm_kwp","name":"ELM-compatible / KWP2000","transport":"serial, OBD","state":"simulated_live_cli",
+     "readiness":"Experimental standard OBD ISO14230-4 fast/slow serial capture; short addressed frames, checksum verification; physical vehicle and OEM requests unverified."},
     {"id":"elm_can","name":"ELM-compatible / classic CAN","transport":"serial, OBD","state":"simulated_live_cli",
      "readiness":"Offline ISO-TP plus separate experimental 11-bit 500 kbit/s Mode 01/03 CLI and GUI; real hardware unverified."},
     {"id":"elm_tcp","name":"ELM-compatible / Wi-Fi TCP","transport":"explicit local IPv4 and port","state":"simulated_live_cli",

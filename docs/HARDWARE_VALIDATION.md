@@ -20,3 +20,17 @@ Tested release: Git commit `62ebf154379ddc3f343665d0b729ac79e55b1bed`.
 
 Evidence applies only to the tested hardware and software revision.
 The machine name, device address and serial number are deliberately omitted.
+
+## 2026-12-19: first stationary Clio test
+
+Tested release: `62ebf154379ddc3f343665d0b729ac79e55b1bed`.
+
+- Same USB adapter, vehicle connected; ignition on, engine off.
+- Adapter reported 11.9 V (not independently calibrated).
+- One generic CAN 0100 discovery with fixed 11-bit / 500 kbit/s:
+  adapter returned CAN ERROR, no ECU response decoded.
+- Capture stopped, local raw recording saved. No further vehicle
+  request, clearing or coding performed.
+- Local pre-existing database comparison suggests KWP2000 FastInit;
+  engine ECU candidate differs in software revision. Neither this
+  candidate nor actual KWP communication is verified by this test.

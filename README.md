@@ -171,7 +171,7 @@ adapter settings, not ECU configuration; disconnect/power-cycle the dedicated
 adapter before using other software. Never use while driving.
 
 Standard responses from 7E8–7EF are accepted; multi-frame Mode 03 is optional.
-29-bit live CAN, KWP live, UDS, DTC clearing, RDKS learning
+29-bit live CAN, manufacturer-specific KWP, UDS, DTC clearing, RDKS learning
 and OEM-specific EV/gas data are not supported. No arbitrary commands or
 automatic protocol search. Stop on errors or no data. Simulated tests are
 not proof of compatibility with any adapter or vehicle.
@@ -502,3 +502,32 @@ three simulated serial traits (bytewise, fragmented command echo,
 and full-sized chunks). The nine additional combinations reuse the
 actual capture/replay path and check missing values and injected
 measurement anomalies. Total scenario count: 31.
+
+### Experimental generic KWP2000 (ISO 14230-4)
+
+The serial connection dialog now offers a manually chosen FastInit
+(protocol 5) or 5-baud initialization (protocol 4), in addition to
+fixed CAN. No automatic protocol fallback is performed.
+The adapter receives only fixed setup/close commands and whitelisted
+standard OBD reads (0100, advertised supported Mode 01 PIDs, optional
+one-shot 03). Initialisation is handled by the adapter. Periodic
+wakeup messages are disabled with ATSW00 and the protocol is closed
+with ATPC, including on failure or cancellation. The short response
+header, destination, length and checksum are verified; extended KWP
+headers and manufacturer-specific addressing/services are not supported.
+An ECU source address is observed, not a verified software identity.
+
+Example first discovery, only at a stationary vehicle with suitable
+battery supply and deliberate confirmation:
+```sh
+python -m jodiag.kwp_live --port COM12 --baud 115200 --protocol fast --log private/discovery.jsonl --confirm-stationary-read
+```
+For the slow alternative select `--protocol slow` in a separate
+deliberate test. Do not retry automatically. Read-only generic OBD
+can differ from Renault-specific diagnostic sessions. A failed
+initialisation does not establish that an ECU is defective.
+Reference: https://www.scandoc.org/en/develop/elm327.html
+(ELM protocol 4/5, TP, PC, SW and initiation commands).
+Seven added synthetic KWP scenarios exercise both initialization
+selections, faults and cancellation. Total QualityLab: 38 scenarios.
+Real KWP vehicle communication is not yet qualified.

@@ -113,3 +113,31 @@ class ConnectGuiTests(unittest.TestCase):
         app.obd_data=[{"command":"03","records":[{"status":"ok","ecu":"7E8","codes":["P0133"]}]}]
         app.diagnosis_assistant()
         self.assertIn("P0133",app.out.get("1.0","end"))
+
+    def test_kwp_fast_gui_capture_and_replay(self):
+        from jodiag import kwp_live,kwp_lab
+        from jodiag.simulator import SimTransport
+        p=Path(self.tmp.name)/"kwp.jsonl"
+        t=SimTransport({**{c:"OK" for c in kwp_live.SETUP+("ATTP5","ATSW00","ATPC")},
+                        "0100":kwp_lab.frame("41 00 08 18 00 00"),
+                        "010C":kwp_lab.frame("41 0C 0C 80")})
+        self.dialog.protocol.current(1);self.dialog.pids["010C"].set(True)
+        real=kwp_live.capture
+        def simulated(*a,**kw):
+            return real(*a,**kw,factory=lambda *args:t,delay=lambda _:None)
+        with patch("jodiag.connect_gui.messagebox.askyesno",return_value=True),patch(
+            "jodiag.connect_gui.filedialog.asksaveasfilename",return_value=str(p)),patch(
+            "jodiag.connect_gui.kwp_live.capture",side_effect=simulated):
+            self.dialog.run_capture();self.finish()
+        self.assertTrue(t.closed)
+        self.assertEqual(self.dialog.status.get(),"Beendet: ok")
+        self.dialog.view()
+        self.assertEqual(self.rows[-1]["records"][0]["value"],800)
+        self.assertEqual(str(self.dialog.protocol.cget("state")),"readonly")
+
+    def test_kwp_disallows_can_flow_control(self):
+        self.dialog.protocol.current(1);self.dialog.multiframe.set(True);self.dialog.dtc.set(True)
+        with patch("jodiag.connect_gui.kwp_live.capture") as capture:
+            self.dialog.run_capture()
+            capture.assert_not_called()
+        self.assertIn("Flow Control",self.dialog.status.get())
