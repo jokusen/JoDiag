@@ -719,3 +719,28 @@ addresses, distinguishing database possibilities from ECU observations.
 No proprietary definitions, private logs or actual VINs are bundled.
 The recent physical Clio tests are documented in HARDWARE_VALIDATION.md;
 exact software versions remain unmatched in both local indexes.
+
+### Extended DDT offline interpretation and evidence
+
+The decoder now supports big-endian packed fields up to 32 bits,
+single-byte little-endian bit fields, and aligned multi-byte fields.
+It retains raw values and enumerations; unknown states remain unknown.
+Multi-byte little-endian packed layouts, variable/repeated responses,
+unrecognized scaling and ambiguous prefixes remain unsupported.
+A curated French/German exact-name glossary associates selected
+measurement names with knowledge cards without changing source values.
+It is not a full translation database.
+
+DDT-Fehlerantwort offline accepts an explicitly supplied KWP 57 payload
+only when the selected local ReadDTC definition describes the supported
+count/16-bit code/8-bit status triplet layout. Truncation and excess
+records are rejected; a smaller record count is reported without
+claiming complete memory coverage. No live DTC reading or pagination.
+A separate offline ECU review queue distinguishes previous observations
+from candidate equipment. No automatic scanning is implemented.
+
+Workshop cases can link a private candidate analysis by filename and
+SHA-256 after manual association; it is not counted as a measurement,
+performed repair or verified diagnosis. Seven additional synthetic DDT
+scenarios cover packed data, unknown enumeration, truncation and DTC
+record counts. Exact ECU revision compatibility remains unconfirmed.

@@ -44,3 +44,15 @@ class WorkshopTests(unittest.TestCase):
         m=workshop.compare(a,report(820,b["created_utc"],missing=True),**opts)
         self.assertEqual(m["measurements"],[])
         self.assertEqual(m["not_comparable"][0]["reason"],"missing_or_invalid_samples")
+    def test_candidate_not_repair_or_measurement(self):
+        a=workshop.create(V,"Synthetic")
+        with tempfile.TemporaryDirectory() as d:
+            p=Path(d)/"candidate.json";p.write_text('{"kind":"simulation"}')
+            with self.assertRaises(ValueError):workshop.attach_candidate(a,p,"Candidate")
+            b=workshop.attach_candidate(a,p,"Synthetic candidate only",confirmed=True)
+            r=workshop.status(b)
+            self.assertEqual(len(r["candidate_links"]),1)
+            self.assertEqual(r["report_links"],[])
+            self.assertEqual(r["repair_entries"],0)
+            self.assertFalse(r["repair_verified"])
+            with self.assertRaises(ValueError):workshop.attach_candidate(b,p,"Duplicate",confirmed=True)

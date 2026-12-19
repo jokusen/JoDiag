@@ -23,7 +23,7 @@ from .multi_chart import MultiChart
 from .dtc_info import summarize as summarize_dtc
 from .reports import build as build_report, save as save_report
 from . import ev, measure_import, canze_log, canze_data
-from . import canze_catalog, oem_dtc, quality, test_report, renault_decode, ddt_address, lambda_review, knowledge, measure_compare, workshop, reference_profiles, renault_kwp_id, inspection_plan, ddt_offline, project_inventory
+from . import canze_catalog, oem_dtc, quality, test_report, renault_decode, ddt_address, lambda_review, knowledge, measure_compare, workshop, reference_profiles, renault_kwp_id, inspection_plan, ddt_offline, project_inventory, ddt_terms, ddt_fault_response, ecu_inspection
 from .assistant import plan as diagnosis_plan
 from .print_report import save_html
 from .history import list_reports,read as read_report,compare as compare_reports
@@ -76,7 +76,7 @@ class App:
         buttons(db,[("Datenbank hinzufügen",self.add),("Übersetzungsabdeckung",self.audit),
             ("ECU-Liste vergleichen",self.batch),("Renault-Projektübersicht",self.renault),
             ("CanZE-Signalkatalog",self.signal_catalog),("Hersteller-Fehlercode",self.oem_lookup),
-            ("KWP-Adresskandidaten",self.address_candidates),("Renault Identifikation offline",self.renault_id_match),("Diagnosewissen",self.diagnostic_knowledge),("DDT-Messwertdefinitionen",self.ddt_values),("DDT-Fehlercode nachschlagen",self.ddt_fault),("ECU-Projektabdeckung",self.project_coverage)])
+            ("KWP-Adresskandidaten",self.address_candidates),("Renault Identifikation offline",self.renault_id_match),("Diagnosewissen",self.diagnostic_knowledge),("DDT-Messwertdefinitionen",self.ddt_values),("DDT-Fehlercode nachschlagen",self.ddt_fault),("DDT-Fehlerantwort offline",self.ddt_fault_payload),("ECU-Projektabdeckung",self.project_coverage)])
         self.listbox=tk.Listbox(pages["Datenbanken"],height=3);self.listbox.pack(fill="x",pady=5)
         row=ttk.Frame(pages["Datenbanken"]);row.pack(fill="x")
         self.fields={}
@@ -183,7 +183,7 @@ class App:
             if not raw:return c
             kind=simpledialog.askstring("Herkunft","recorded oder simulation",parent=self.root)
             if kind is None:return {"status":"cancelled"}
-            return ddt_offline.decode(c,raw.strip(),kind=kind.strip())
+            return ddt_terms.review(ddt_offline.decode(c,raw.strip(),kind=kind.strip()))
         self.safe(run)
     def ddt_fault(self):
         selected=self.select_ddt_definition()
@@ -192,12 +192,28 @@ class App:
         if not field:return
         code=simpledialog.askinteger("Originalwert","Dezimaler Rohwert",minvalue=0,maxvalue=65535,parent=self.root)
         if code is None:return
-        self.safe(lambda:ddt_offline.dtc_lookup(*selected,field,code))
+        self.safe(lambda:self.ddt_fault_review(selected,field,code))
+    def ddt_fault_review(self,selected,field,code):
+        r=ddt_offline.dtc_lookup(*selected,field,code)
+        if r["meaning"]:r["terminology"]=ddt_terms.annotate(r["meaning"])
+        return r
+    def ddt_fault_payload(self):
+        selected=self.select_ddt_definition()
+        if not selected:return
+        raw=simpledialog.askstring("Offline-Fehlerantwort","Aufgezeichnete Antwort ohne Header",parent=self.root)
+        if not raw:return
+        kind=simpledialog.askstring("Herkunft","recorded oder simulation",parent=self.root)
+        if kind is None:return
+        self.safe(lambda:ddt_fault_response.decode(*selected,raw.strip(),kind=kind.strip()))
     def project_coverage(self):
         paths=filedialog.askopenfilenames(title="Lokale DDT-Indizes",filetypes=[("DDT XML / ZIP","*.xml *.zip")])
         if not paths:return
         seen={r["ecu"] for t in (self.obd_data or []) if t.get("protocol") in ("kwp_fast","kwp_slow") for r in t["records"] if r.get("status")=="ok" and "ecu" in r}
-        self.safe(lambda:project_inventory.build(paths,self.fields["Projekt"].get(),[{"address":a} for a in sorted(seen)]))
+        def run():
+            observed=[{"address":a} for a in sorted(seen)]
+            inv=project_inventory.build(paths,self.fields["Projekt"].get(),observed)
+            return {"inventory":inv,"inspection":ecu_inspection.plan(inv,observed)}
+        self.safe(run)
     def address_candidates(self):
         if not self.obd_data:
             messagebox.showinfo("JoDiag","Zuerst KWP-Aufzeichnung laden");return
@@ -276,7 +292,7 @@ class App:
         try:
             case=workshop.load(p)
             self.show(workshop.status(case))
-            action=simpledialog.askstring("Werkstattakte","Aktion: step, repair, before, after (Abbruch: nur ansehen)",parent=self.root)
+            action=simpledialog.askstring("Werkstattakte","Aktion: step, repair, before, after, candidate (Abbruch: nur ansehen)",parent=self.root)
             if not action:return
             if action=="step":
                 step=simpledialog.askstring("Prüfschritt","Schritt-ID aus Akte",parent=self.root)
@@ -290,6 +306,14 @@ class App:
                 note=simpledialog.askstring("Arbeit","Tatsächlich ausgeführte Arbeit",parent=self.root)
                 if not note:return
                 case=workshop.repair(case,note)
+            elif action=="candidate":
+                r=filedialog.askopenfilename(title="Private Offline-Kandidatenanalyse",filetypes=[("JSON","*.json")])
+                if not r:return
+                note=simpledialog.askstring("Kandidatenanalyse","Quelle, Zuordnung und Grenzen dokumentieren",parent=self.root)
+                if not note:return
+                ok=messagebox.askyesno("Kandidatenbeleg","Nur als unbestätigte Offline-Analyse zuordnen, nicht als Messung oder Reparaturnachweis?",parent=self.root)
+                if not ok:return
+                case=workshop.attach_candidate(case,r,note,confirmed=True)
             elif action in ("before","after"):
                 r=filedialog.askopenfilename(title="Privater Diagnosebericht",filetypes=[("Diagnosebericht JSON","*.json")])
                 if not r:return

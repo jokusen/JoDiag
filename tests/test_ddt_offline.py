@@ -30,10 +30,11 @@ class OfflineTests(unittest.TestCase):
         self.assertEqual(r["meaning"],"Synthetic fault")
         self.assertEqual(ddt_offline.dtc_lookup(self.p,None,"FirstDTC",123)["status"],"unknown")
         self.assertFalse(r["identity_verified"])
-    def test_non_aligned_ignored(self):
+    def test_non_aligned_big_supported(self):
         self.p.write_text(XML.replace('FirstByte="3"','FirstByte="3" BitOffset="1"'))
         c=ddt_offline.catalog(self.p)
-        self.assertEqual([x["name"] for x in c["requests"][0]["fields"]],["Temp"])
+        self.assertEqual([x["name"] for x in c["requests"][0]["fields"]],["RPM","Temp"])
+        self.assertEqual(ddt_offline.decode(c,"61 A0 06 40 00",kind="simulation")["values"][0]["value"],800)
     def test_project_inventory(self):
         self.p.write_text('<EcuList><Function Name="Synthetic" Address="122"><Target href="a.xml"><Projects><x65/></Projects><Protocol>KWP</Protocol></Target><Target href="b.xml"><Projects><x99/></Projects></Target></Function></EcuList>')
         r=project_inventory.build([self.p],"x65",[{"address":"7A"},{"address":"6E"}])

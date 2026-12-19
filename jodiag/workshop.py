@@ -67,6 +67,10 @@ def validate(case):
             if e["phase"] not in ("before","after") or len(e["sha256"])!=64 or any(c not in "0123456789abcdef" for c in e["sha256"]):
                 raise ValueError("Invalid evidence link")
             text(e["file"],"report file",255)
+        elif kind=="candidate_analysis":
+            if e.get("evidence_scope")!="offline_candidate_only" or not isinstance(e.get("sha256"),str) or len(e["sha256"])!=64 or any(c not in "0123456789abcdef" for c in e["sha256"]):
+                raise ValueError("Invalid candidate evidence")
+            text(e["file"],"candidate file",255)
         else:raise ValueError("Unknown event kind")
     return case
 
@@ -90,6 +94,19 @@ def attach(case,path,phase,note):
     return append(case,{"kind":"report","phase":phase,"sha256":digest,"file":p.name,
                         "report_created_utc":r["created_utc"],"source":r["source"],"note":text(note,"evidence note")})
 
+def attach_candidate(case,path,note,*,confirmed=False):
+    """Manual evidence link only; not a measurement, repair or verified definition."""
+    if confirmed is not True:raise ValueError("Confirm candidate association")
+    validate(case);p=Path(path)
+    if p.is_symlink() or p.suffix.lower()!=".json" or p.stat().st_size>MAX_BYTES:raise ValueError("Invalid candidate evidence file")
+    raw=p.read_bytes()
+    if len(raw)>MAX_BYTES:raise ValueError("Candidate evidence too large")
+    obj=json.loads(raw)
+    if not isinstance(obj,dict):raise ValueError("Expected JSON object")
+    digest=hashlib.sha256(raw).hexdigest()
+    if any(e.get("sha256")==digest for e in case["events"]):raise ValueError("Evidence already attached")
+    return append(case,{"kind":"candidate_analysis","evidence_scope":"offline_candidate_only","file":p.name,"sha256":digest,"note":text(note,"candidate note")})
+
 def status(case):
     validate(case)
     latest={}
@@ -99,6 +116,7 @@ def status(case):
                 "observation":latest.get(s["id"],{}).get("note")} for s in case["steps"]],
             "repair_entries":sum(e["kind"]=="repair" for e in case["events"]),
             "report_links":[e for e in case["events"] if e["kind"]=="report"],
+            "candidate_links":[e for e in case["events"] if e["kind"]=="candidate_analysis"],
             "repair_verified":False,"note":"Inspection documentation only; completed checks are not certification."}
 
 def load(path):
