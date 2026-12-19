@@ -1,8 +1,8 @@
 """Capability registry: implementation state is separate from hardware claims."""
 
 PROFILES=(
-    {"id":"elm_probe","name":"ELM / Vgate adapter probe","transport":"serial, explicit port","state":"simulated_adapter_probe",
-     "readiness":"Adapter-only information commands; tests use simulated serial transport, real device test pending."},
+    {"id":"elm_probe","name":"ELM / Vgate adapter probe","transport":"serial, explicit port","state":"physical_adapter_probe_verified",
+     "readiness":"Adapter-only information commands verified on vLinker FS r2, USB, 115200 baud; vehicle connection unverified."},
     {"id":"elm_kwp","name":"ELM-compatible / KWP2000","transport":"serial, OBD","state":"offline_decoder",
      "readiness":"Recorded short KWP frames supported; live KWP not implemented in JoDiag."},
     {"id":"elm_can","name":"ELM-compatible / classic CAN","transport":"serial, OBD","state":"simulated_live_cli",

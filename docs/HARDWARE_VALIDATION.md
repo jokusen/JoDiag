@@ -1,0 +1,22 @@
+# Physical validation
+
+## 2026-12-19: Windows and vLinker FS USB
+
+Tested release: Git commit `62ebf154379ddc3f343665d0b729ac79e55b1bed`.
+
+- Windows Python 3.11.9, Tk 8.6: 167 unit tests passed.
+- Separate GUI startup: five tabs, 30 actions; a teardown-only Tk warning
+  occurred in the automated test run.
+- QualityLab: 22/22 scenarios passed.
+- pyserial 3.5 and optional bleak 3.0.2 installed; dependency check passed.
+- Physical USB probe at 115200 baud returned:
+  - ATI: ELM327 v2.3
+  - STDI: vLinker FS r2
+  - VTVERS: MIC3322 V2.3.04
+  - ATRV: --.-V (no numerical reading)
+- Adapter was connected to USB only, not a vehicle.
+- Zero vehicle requests sent. No ECU communication, voltage accuracy,
+  vehicle protocol, BLE connection or coding function was qualified.
+
+Evidence applies only to the tested hardware and software revision.
+The machine name, device address and serial number are deliberately omitted.

@@ -489,3 +489,16 @@ fragmented and bytewise replies, unavailable voltage, malformed
 voltage, oversized response and disconnect. All use the actual
 adapter-only probe; the combined report suite now has 22 scenarios.
 These are generic synthetic traits, not verified products.
+
+### Physical adapter milestone and combined simulation matrix
+
+See [hardware validation](docs/HARDWARE_VALIDATION.md) for the actual
+Windows/vLinker FS USB-only probe on the tested commit. This does not
+qualify vehicle communication. The capability registry distinguishes
+this adapter-only milestone from unverified live CAN.
+
+QualityLab cross-tests three changing virtual vehicle models with
+three simulated serial traits (bytewise, fragmented command echo,
+and full-sized chunks). The nine additional combinations reuse the
+actual capture/replay path and check missing values and injected
+measurement anomalies. Total scenario count: 31.

@@ -28,8 +28,8 @@ class VirtualTransport(SimTransport):
             self.replies[command]=reply
         return super().write(data)
 
-def run(name):
-    model=MODELS[name];t=VirtualTransport(model)
+def run(name, *, transport_factory=VirtualTransport):
+    model=MODELS[name];t=transport_factory(model)
     with TemporaryDirectory(prefix="jodiag-virtual-") as directory:
         path=Path(directory)/"temporary.jsonl"
         try:
