@@ -30,7 +30,7 @@ from .history import list_reports,read as read_report,compare as compare_reports
 from . import ui_style
 from .ui_results import ResultView
 from .auto_vehicle_gui import AutoDialog
-from . import auto_vehicle, vin_links, icarsoft_history, icarsoft_vin_evidence, icarsoft_scn, ecu_catalog, obdb_decode, scan_plan, virtual_scan, dynamic_lab, hypothesis_lab
+from . import auto_vehicle, vin_links, icarsoft_history, icarsoft_vin_evidence, icarsoft_scn, ecu_catalog, obdb_decode, scan_plan, virtual_scan, dynamic_lab, hypothesis_lab, knowledge_store
 
 class App:
     def __init__(self,root):
@@ -126,7 +126,7 @@ class App:
         buttons("Datenbanken",[
             ("Datenbank hinzufügen",self.add),("Übersetzungsabdeckung",self.audit),("ECU-Liste vergleichen",self.batch),
             ("Renault-Projektübersicht",self.renault),("CanZE-Signalkatalog",self.signal_catalog),("Offene ECU-Referenzen prüfen",self.ecu_reference_review),("OBDb-Messwert offline prüfen",self.obdb_payload_review),("Hersteller-Fehlercode",self.oem_lookup),
-            ("Diagnosewissen",self.diagnostic_knowledge),("Lokales Fachwissen öffnen",self.local_knowledge_open)])
+            ("Diagnosewissen",self.diagnostic_knowledge),("Lokales Fachwissen öffnen",self.local_knowledge_open),("Wissensindex durchsuchen",self.knowledge_search),("Wissensindex bearbeiten",self.knowledge_edit)])
         buttons("Renault",[
             ("KWP-Adresskandidaten",self.address_candidates),("Renault Identifikation offline",self.renault_id_match),("DDT-Messwertdefinitionen",self.ddt_values),
             ("DDT-Fehlercode nachschlagen",self.ddt_fault),("DDT-Fehlerantwort offline",self.ddt_fault_payload),("ECU-Projektabdeckung",self.project_coverage),
@@ -314,6 +314,70 @@ class App:
         kind=simpledialog.askstring("Herkunft","recorded oder simulation",parent=self.root)
         if kind is None:return
         self.safe(lambda:ddt_fault_response.decode(*selected,raw.strip(),kind=kind.strip()))
+    def _knowledge_index(self):
+        p=filedialog.askopenfilename(title="Wissensindex öffnen (Abbrechen: vorhandenes Basiswissen)",filetypes=[("JSON","*.json")])
+        return knowledge_store.load(p) if p else knowledge_store.seed()
+    def _knowledge_scope(self):
+        scope={}
+        for key in oem_dtc.FIELDS:
+            value=simpledialog.askstring("Exakter Geltungsbereich",key,parent=self.root)
+            if value is None:return None
+            scope[key]=value
+        return scope
+    def knowledge_search(self):
+        def run():
+            d=self._knowledge_index()
+            query=simpledialog.askstring("Fachwissen suchen","Suchbegriffe",parent=self.root)
+            if not query:return {"status":"cancelled"}
+            kind=simpledialog.askstring("Datenherkunft","recorded oder simulation",parent=self.root,initialvalue="recorded")
+            if kind is None:return {"status":"cancelled"}
+            scope=None
+            if messagebox.askyesno("Geltungsbereich","Exakte Fahrzeug-/ECU-Variante eingeben?",parent=self.root):
+                scope=self._knowledge_scope()
+                if scope is None:return {"status":"cancelled"}
+            general=messagebox.askyesno("Allgemeine Hinweise","Auch allgemeine, nicht fahrzeugspezifische Hinweise anzeigen?",parent=self.root)
+            return knowledge_store.search(d,query,kind=kind.strip(),scope=scope,include_general=general)
+        self.safe(run)
+    def knowledge_edit(self):
+        def run():
+            d=self._knowledge_index()
+            mode=simpledialog.askstring("Privater Wissensindex","Aktion: document, case, review, seed",parent=self.root,initialvalue="document")
+            if mode is None:return {"status":"cancelled"}
+            mode=mode.strip()
+            if mode!="seed":
+                ident=simpledialog.askstring("Eintrag","Eindeutige Kennung (a-z, 0-9, Bindestrich)",parent=self.root)
+                if not ident:return {"status":"cancelled"}
+                ident=ident.strip()
+            if mode=="review":
+                status=simpledialog.askstring("Prüfstatus","reviewed_reference oder withdrawn",parent=self.root)
+                if status is None:return {"status":"cancelled"}
+                note=simpledialog.askstring("Prüfvermerk","Manueller Quellenprüfvermerk",parent=self.root)
+                if not note:return {"status":"cancelled"}
+                d=knowledge_store.revise(d,ident,status=status.strip(),note=note)
+            elif mode in ("document","case"):
+                path=filedialog.askopenfilename(title="Lokale Quelldatei auswählen")
+                if not path:return {"status":"cancelled"}
+                scope=self._knowledge_scope()
+                if scope is None:return {"status":"cancelled"}
+                scope=knowledge_store.scope_exact(scope)
+                if mode=="case":
+                    e,_=knowledge_store.from_case(path,ident,scope)
+                else:
+                    values=[]
+                    for label in ("Titel","Eigene kurze Zusammenfassung","Prüfbedingungen","Prüfschritt","Fundstelle (Seite/Abschnitt)","Lizenz / Nutzungsrecht"):
+                        v=simpledialog.askstring("Quellenkarte",label,parent=self.root)
+                        if not v:return {"status":"cancelled"}
+                        values.append(v)
+                    title,summary,conditions,check,locator,license_note=values
+                    src=knowledge_store.source_file(path,locator,license_note)
+                    e=knowledge_store.entry(ident,"manufacturer_reference",title,scope,summary,[conditions],[check],[src])
+                d=knowledge_store.append(d,e)
+            elif mode!="seed":raise ValueError("Unbekannte Aktion")
+            dest=filedialog.asksaveasfilename(title="Neuen privaten Index speichern (keine bestehende Datei überschreiben)",initialdir=str(default_path().parent),defaultextension=".json",filetypes=[("JSON","*.json")])
+            if not dest:return {"status":"cancelled"}
+            path=knowledge_store.save(dest,d)
+            return {"path":str(path),"revisions":len(d["entries"]),"entries":len({e["id"] for e in d["entries"]}),"note":"Privater Index. Quelldateien bleiben unverändert; keine automatische Fahrzeugdiagnose."}
+        self.safe(run)
     def local_knowledge_open(self):
         p=filedialog.askopenfilename(title="Lokales Fachwissen",filetypes=[("JSON","*.json")])
         if not p:return

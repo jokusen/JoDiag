@@ -1202,3 +1202,30 @@ is reported as an observation, never as a verified repair.
 The twelve additional QualityLab scenarios exercise the workflow.
 These tools accept simulation evidence only, make no vehicle requests
 and do not certify a failed component or a safe vehicle.
+
+### Private source-scoped knowledge index
+
+Datenbanken / Wissensindex durchsuchen and Wissensindex bearbeiten
+provide a versioned local reference index. The starting index uses
+the existing thirteen general knowledge cards and three pinned data
+catalog references; these are all initially unreviewed. A selected
+local document can be linked by filename, SHA-256, page/section and
+rights note, with a manually entered summary and exact manufacturer,
+variant, ECU and software revision. Selected workshop cases are
+linked by fingerprint without copying private notes or vehicle names.
+The original file remains separate and can be checked against its
+stored fingerprint through the Python API.
+
+Reference review and withdrawal append revisions, linked by a hash
+of the preceding entry. Old index files are never overwritten by the
+editor. This detects accidental changes in a revision chain, not
+malicious rewriting of the entire index. Exact-scope search requires
+all four matching fields, general notes require separate opt-in,
+and simulated material is excluded from recorded-data searches.
+A manual review is an assertion, not an independent verification
+of OEM compatibility. No PDF text extraction, external document
+redistribution or automatic repair verdict is performed.
+
+Keep generated indexes and source documents in private local storage;
+the repository contains only the implementation, pre-existing reference
+metadata and synthetic test fixtures.
