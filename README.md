@@ -1173,3 +1173,32 @@ Only explicit synchronized simulation fixtures are accepted. No OEM
 limits, hardware access, commands or real vehicle qualification.
 Plots are marked SIMULATION; a normal simulated result means only
 that the configured test rules did not produce an observation.
+
+### Explainable hypothesis review and synthetic repeat checks
+
+Diagnose / Hypothesen prüfen (Simulation) starts from a dynamic
+synthetic observation and compares alternative explanations using
+a transparent finite prediction table. Five models cover mixture
+correction, temperature disagreement, charging power, cell spread
+and TPMS. Additional simulated test outcomes can be entered
+interactively. The evaluator preserves supporting, contradictory
+and unknown evidence. Duplicate observations do not increase
+weight. Conflicting results for one test block ranking until reviewed.
+The open "other or combined cause" hypothesis cannot be excluded.
+
+The next-test ranking counts pairs of remaining hypotheses with
+different known predictions, divided by an illustrative effort weight.
+It is a deterministic discrimination score, not a probability,
+validated information-gain estimate, or automated workshop instruction.
+Unknown predictions contribute no separation. All rules and effort
+weights are synthetic and are not licensed OEM fault trees.
+
+Diagnose / Wiederholungsprüfung (Simulation) compares distinct
+synthetic samples under explicitly confirmed matching control
+conditions. Missing data, changed control channels and identical
+samples prevent comparison. Disappearance of a pattern in a repeat
+is reported as an observation, never as a verified repair.
+
+The twelve additional QualityLab scenarios exercise the workflow.
+These tools accept simulation evidence only, make no vehicle requests
+and do not certify a failed component or a safe vehicle.

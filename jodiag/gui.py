@@ -30,7 +30,7 @@ from .history import list_reports,read as read_report,compare as compare_reports
 from . import ui_style
 from .ui_results import ResultView
 from .auto_vehicle_gui import AutoDialog
-from . import auto_vehicle, vin_links, icarsoft_history, icarsoft_vin_evidence, icarsoft_scn, ecu_catalog, obdb_decode, scan_plan, virtual_scan, dynamic_lab
+from . import auto_vehicle, vin_links, icarsoft_history, icarsoft_vin_evidence, icarsoft_scn, ecu_catalog, obdb_decode, scan_plan, virtual_scan, dynamic_lab, hypothesis_lab
 
 class App:
     def __init__(self,root):
@@ -109,7 +109,7 @@ class App:
             ("Verbinden / prüfen",self.connect),("OBD-Protokoll importieren",self.obd),("Live-Aufzeichnung öffnen",self.recording),
             ("CAN-Protokoll importieren",self.can),("candump-Aufzeichnung",self.can_stream_import),
             ("Fehlercodes erklären",self.dtc),("Diagnoseassistent",self.diagnosis_assistant),
-            ("Prüfplan aus Aufzeichnung",self.inspection_plan),("Geführte Diagnose",self.guided_diagnosis),("Steuergerätescan vorbereiten",self.scan_review),("Virtueller Gesamtscan",self.scan_simulation),("Dynamische Fehlersimulation",self.dynamic_simulation),("Schnittstellen",lambda:self.show(profiles()))])
+            ("Prüfplan aus Aufzeichnung",self.inspection_plan),("Geführte Diagnose",self.guided_diagnosis),("Steuergerätescan vorbereiten",self.scan_review),("Virtueller Gesamtscan",self.scan_simulation),("Dynamische Fehlersimulation",self.dynamic_simulation),("Hypothesen prüfen (Simulation)",self.hypothesis_simulation),("Wiederholungsprüfung (Simulation)",self.hypothesis_repeat),("Schnittstellen",lambda:self.show(profiles()))])
         buttons("Messwerte",[
             ("Messwertverlauf",self.chart),("Messwertvergleich",self.multi_chart),("Messwertprüfung",self.check_measurements),
             ("Sollwertprofil prüfen",self.reference_check),("Lambda-Auswertung",self.lambda_analysis),("JoMeasure-Datei",self.measure_data),
@@ -681,6 +681,42 @@ class App:
             report=json.loads(q.read_text(encoding="utf-8-sig"))
             if isinstance(report,dict) and "comparison" in report:report=report["comparison"]
             result=scan_plan.build(report)
+            self.obd_data=None;self.obd_source=None;self.series=[]
+            self.vehicle.set("");self.fields["Projekt"].delete(0,"end")
+            return result
+        self.safe(run)
+    def hypothesis_simulation(self):
+        choice=simpledialog.askstring("Hypothesenprüfung","Synthetisches Fehlerbild: "+", ".join(dynamic_lab.SCENARIOS),parent=self.root,initialvalue="motor_idle_trim")
+        if not choice:return
+        def run():
+            data=dynamic_lab.make(choice.strip())
+            result=hypothesis_lab.from_dynamic(data)
+            self.obd_data=None;self.obd_source=None;self.series=[]
+            self.vehicle.set("");self.fields["Projekt"].delete(0,"end")
+            for _ in range(12):
+                self.show(result)
+                tests=result["next_tests"]
+                if not tests:break
+                options="\n".join(t["test"]+": "+t["name"] for t in tests)
+                test=simpledialog.askstring("Nächste simulierte Messung","Rangfolge nach Unterscheidbarkeit / Testaufwand. Abbrechen beendet die Bewertung.\n"+options,parent=self.root,initialvalue=tests[0]["test"])
+                if test is None:break
+                selected=next((t for t in tests if t["test"]==test.strip()),None)
+                if selected is None:raise ValueError("Keine auswählbare Messung")
+                outcome=simpledialog.askstring("Synthetisches Messergebnis",", ".join(selected["possible_observations"]+["unknown"]),parent=self.root,initialvalue="unknown")
+                if outcome is None:break
+                result=hypothesis_lab.review(result["model"],result["observations"]+[hypothesis_lab.evidence(selected["test"],outcome.strip(),"manually entered synthetic result")])
+            return result
+        self.safe(run)
+    def hypothesis_repeat(self):
+        a=simpledialog.askstring("Wiederholungsprüfung","Synthetisches Ausgangsbild: "+", ".join(dynamic_lab.SCENARIOS),parent=self.root,initialvalue="motor_idle_trim")
+        if not a:return
+        b=simpledialog.askstring("Wiederholungsprüfung","Synthetisches Vergleichsbild",parent=self.root,initialvalue="motor_normal")
+        if not b:return
+        def run():
+            before=dynamic_lab.make(a.strip());after=dynamic_lab.make(b.strip())
+            model=hypothesis_lab.from_dynamic(before)["model"]
+            confirmed=messagebox.askyesno("Prüfbedingungen","Vergleichbare simulierte Prüfbedingungen bestätigen? Die Software prüft zusätzlich die Kontrollkanäle.",parent=self.root)
+            result=hypothesis_lab.repeat(model,before,after,conditions_confirmed=confirmed)
             self.obd_data=None;self.obd_source=None;self.series=[]
             self.vehicle.set("");self.fields["Projekt"].delete(0,"end")
             return result
