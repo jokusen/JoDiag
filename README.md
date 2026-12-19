@@ -617,3 +617,24 @@ not be mixed, and calibration status is retained. The API also supports
 purely simulated comparisons. JoMeasure's native export and electrical
 hardware are not qualified; this file interchange is a proposal, not
 permission to attach JoMeasure to a vehicle or high-voltage system.
+
+### Private workshop cases and before/after comparison
+
+The Diagnose tab now includes Werkstattakte anlegen/bearbeiten and
+Vorher / Nachher. Select a vehicle and optionally select knowledge
+topics to generate a checklist with source references and operating
+conditions. Record observations, inconclusive checks, actual work
+performed and before/after report evidence. Report links store the
+filename and SHA-256, not a copy of the report; retain the originals.
+Each save creates a new local JSON revision under private/workshop.
+Select the latest revision deliberately; there is no multi-user merge
+or automatic repair certification.
+
+Before/after comparison requires the same vehicle, source type,
+protocol and target, chronological report creation order, and manual
+confirmation of comparable operating conditions. Report creation
+time is not necessarily capture time. Numerical comparisons are
+descriptive min/max/mean differences, excluding missing or invalid
+channels; DTC comparisons use observed responses only. No absence
+of a DTC or numerical difference is a proof of repair success.
+No ECU commands are involved. No new vehicle data is published.

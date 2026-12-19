@@ -23,7 +23,7 @@ from .multi_chart import MultiChart
 from .dtc_info import summarize as summarize_dtc
 from .reports import build as build_report, save as save_report
 from . import ev, measure_import, canze_log, canze_data
-from . import canze_catalog, oem_dtc, quality, test_report, renault_decode, ddt_address, lambda_review, knowledge, measure_compare
+from . import canze_catalog, oem_dtc, quality, test_report, renault_decode, ddt_address, lambda_review, knowledge, measure_compare, workshop
 from .assistant import plan as diagnosis_plan
 from .print_report import save_html
 from .history import list_reports,read as read_report,compare as compare_reports
@@ -62,7 +62,8 @@ class App:
             ("CAN-Protokoll importieren",self.can),("Live-Aufzeichnung öffnen",self.recording),
             ("Fehlercodes erklären",self.dtc),("Diagnoseassistent",self.diagnosis_assistant),
             ("Diagnosebericht speichern",self.save_diagnostic_report),("Diagnosehistorie",self.history),
-            ("Bericht druckbar exportieren",self.print_report),("Schnittstellen",lambda:self.show(profiles()))])
+            ("Bericht druckbar exportieren",self.print_report),("Schnittstellen",lambda:self.show(profiles())),
+            ("Werkstattakte anlegen",self.workshop_create),("Werkstattakte bearbeiten",self.workshop_edit),("Vorher / Nachher",self.workshop_compare)])
         buttons(pages["Messwerte"],[
             ("Messwertverlauf",self.chart),("Messwertvergleich",self.multi_chart),
             ("Messwertprüfung",self.check_measurements),("Lambda-Auswertung",self.lambda_analysis),("JoMeasure-Datei",self.measure_data),("OBD + Messgerät vergleichen",self.compare_measurement)])
@@ -191,6 +192,68 @@ class App:
                 else:result["comparison_note"]="Letzte zwei Berichte haben unterschiedliche Quelltypen."
             return result
         self.safe(run)
+    def workshop_create(self):
+        try:
+            i=self.vehicle.current()
+            if i<0:raise ValueError("Fahrzeug auswählen")
+            complaint=simpledialog.askstring("Werkstattakte","Beanstandung / Prüfauftrag",parent=self.root)
+            if not complaint:return
+            options=", ".join(c["id"] for c in knowledge.catalog())
+            topics=simpledialog.askstring("Prüfbereiche","Kennungen mit Komma trennen (optional): "+options,parent=self.root)
+            if topics is None:return
+            case=workshop.create(self.vehicles[i],complaint,[x.strip() for x in topics.split(",") if x.strip()])
+            self.workshop_save(case)
+        except Exception as exc:messagebox.showerror("JoDiag",str(exc),parent=self.root)
+    def workshop_save(self,case):
+        from datetime import datetime,timezone
+        folder=default_path().parent/"workshop"/case["vehicle"]["id"]
+        folder.mkdir(parents=True,exist_ok=True)
+        stamp=datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
+        p=workshop.save(folder/(case["case_id"]+"-"+stamp+".json"),case)
+        self.show({"file":str(p),**workshop.status(case)})
+    def workshop_edit(self):
+        p=filedialog.askopenfilename(title="Private Werkstattakte (neueste Revision)",filetypes=[("Werkstattakte JSON","*.json")])
+        if not p:return
+        try:
+            case=workshop.load(p)
+            self.show(workshop.status(case))
+            action=simpledialog.askstring("Werkstattakte","Aktion: step, repair, before, after (Abbruch: nur ansehen)",parent=self.root)
+            if not action:return
+            if action=="step":
+                step=simpledialog.askstring("Prüfschritt","Schritt-ID aus Akte",parent=self.root)
+                if not step:return
+                state=simpledialog.askstring("Prüfschritt","pending, observed, inconclusive, not_applicable",parent=self.root)
+                if not state:return
+                note=simpledialog.askstring("Prüfschritt","Tatsächliche Beobachtung / Ergebnis",parent=self.root)
+                if not note:return
+                case=workshop.observe(case,step,state,note)
+            elif action=="repair":
+                note=simpledialog.askstring("Arbeit","Tatsächlich ausgeführte Arbeit",parent=self.root)
+                if not note:return
+                case=workshop.repair(case,note)
+            elif action in ("before","after"):
+                r=filedialog.askopenfilename(title="Privater Diagnosebericht",filetypes=[("Diagnosebericht JSON","*.json")])
+                if not r:return
+                note=simpledialog.askstring("Beleg","Betriebszustand und Zuordnung dokumentieren",parent=self.root)
+                if not note:return
+                case=workshop.attach(case,r,action,note)
+            else:raise ValueError("Unbekannte Aktion")
+            self.workshop_save(case)
+        except Exception as exc:messagebox.showerror("JoDiag",str(exc),parent=self.root)
+    def workshop_compare(self):
+        try:
+            i=self.vehicle.current()
+            if i<0:raise ValueError("Fahrzeug auswählen")
+            ident=self.vehicles[i]["id"]
+            a=filedialog.askopenfilename(title="Vorher-Bericht",filetypes=[("Diagnosebericht JSON","*.json")])
+            if not a:return
+            b=filedialog.askopenfilename(title="Nachher-Bericht",filetypes=[("Diagnosebericht JSON","*.json")])
+            if not b:return
+            note=simpledialog.askstring("Vergleichsbedingungen","Temperatur, Last, Drehzahl und übrige Bedingungen dokumentieren",parent=self.root)
+            if not note:return
+            ok=messagebox.askyesno("Vergleich bestätigen","Sind die Messbedingungen für diesen Vergleich ausreichend vergleichbar?",parent=self.root)
+            if ok:self.show(workshop.compare(read_report(a,ident),read_report(b,ident),conditions_confirmed=True,conditions_note=note))
+        except Exception as exc:messagebox.showerror("JoDiag",str(exc),parent=self.root)
     def read_obd(self,path,loader):
         self.obd_data=None;self.obd_source=None;self.series=[]
         rows=loader(path)

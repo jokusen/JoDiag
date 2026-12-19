@@ -141,3 +141,13 @@ class ConnectGuiTests(unittest.TestCase):
             self.dialog.run_capture()
             capture.assert_not_called()
         self.assertIn("Flow Control",self.dialog.status.get())
+
+    def test_workshop_actions_available_without_vehicle_access(self):
+        from jodiag.gui import App
+        app=App(self.root)
+        for label in ("Werkstattakte anlegen","Werkstattakte bearbeiten","Vorher / Nachher"):
+            self.assertIn(label,app.actions)
+        with patch("jodiag.gui.messagebox.showerror") as error, patch("jodiag.gui.workshop.create") as create:
+            app.workshop_create()
+            error.assert_called_once()
+            create.assert_not_called()
