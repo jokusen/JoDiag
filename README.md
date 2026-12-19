@@ -1008,3 +1008,15 @@ OEM code reinterpretation or assertion of a complete fault scan.
 The source stays local; the included tests use synthetic data only.
 Other tester formats, firmware and raw communication logs are not
 supported by this importer.
+
+### Renault SCN log VIN evidence
+
+Werkstatt / iCarsoft FIN-Protokoll prüfen accepts a selected local
+SCN binary log and a reference history report. It searches only
+for the known VIN byte pattern and nearby matching KWP read/response
+frames. Frame checksums, VIN CRC and source address are validated.
+This narrowly scoped analysis does not decode all record boundaries
+or timestamps, nor independently establish request pairing. It sends
+no requests and does not automatically enroll or identify a vehicle.
+Original data stays private; output omits the VIN. Synthetic tests only
+are included in the repository.
