@@ -18,7 +18,7 @@ PROFILES=(
     {"id":"uds_payload","name":"UDS/KWP offline response review","transport":"explicit recorded payload pair","state":"offline_simulated",
      "readiness":"UDS DID, 19/02 DTC status and KWP local ID response; no live UDS support."},
     {"id":"j1939","name":"SAE J1939 passive review","transport":"classic candump log, selected bus","state":"offline_simulated",
-     "readiness":"PGN inventory, EEC1 engine speed, DM1 and broadcast BAM; no live interface or addressed transport."},
+     "readiness":"PGN inventory, eight selected engine/electrical SPNs, DM1 and broadcast BAM; no live interface or addressed transport."},
     {"id":"renault_ddt","name":"Renault DDT project inventory","transport":"local XML or ZIP","state":"offline_inventory",
      "readiness":"Project definition candidates only; not a live ECU scan."},
     {"id":"lpg_cbs","name":"CBS / Solaris","transport":"vendor-specific, unverified","state":"normalized_import",

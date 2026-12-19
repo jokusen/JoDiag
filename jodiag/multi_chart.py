@@ -1,6 +1,7 @@
 """Simultaneous aligned panels with separate scales; no resampling."""
 import tkinter as tk
 from tkinter import ttk
+from .ui_style import BG,SURFACE,INK,ACCENT,MUTED
 from .telemetry import layout
 
 
@@ -9,6 +10,7 @@ class MultiChart:
         if not series: raise ValueError("Keine darstellbaren Messwerte")
         self.series=series
         self.window=tk.Toplevel(parent)
+        self.window.configure(background=BG)
         self.window.title("JoDiag – Messwertvergleich")
         self.window.geometry("900x740")
         ttk.Label(self.window,text="Bis zu vier Kanäle: gemeinsame Zeitachse, getrennte Einheitenskalen").pack(anchor="w",padx=8)
@@ -16,7 +18,7 @@ class MultiChart:
         self.selection.pack(fill="x",padx=8)
         for s in series:self.selection.insert("end",f"{s.label} [{s.unit}]")
         self.selection.selection_set(0,min(3,len(series)-1))
-        self.canvas=tk.Canvas(self.window,background="white",highlightthickness=0)
+        self.canvas=tk.Canvas(self.window,background=SURFACE,highlightthickness=0)
         self.canvas.pack(fill="both",expand=True,padx=8,pady=8)
         self.selection.bind("<<ListboxSelect>>",self.draw)
         self.canvas.bind("<Configure>",self.draw)
@@ -49,9 +51,9 @@ class MultiChart:
                 c.create_line(x,top,x,bottom,fill="#eeeeee")
             for run in rs:
                 coords=[v for x,y in run for v in (xp(x),yp(y))]
-                if len(run)>1:c.create_line(*coords,fill="#226699",width=2)
+                if len(run)>1:c.create_line(*coords,fill=ACCENT,width=2)
                 else:
-                    x,y=coords;c.create_oval(x-3,y-3,x+3,y+3,fill="#226699",outline="")
+                    x,y=coords;c.create_oval(x-3,y-3,x+3,y+3,fill=ACCENT,outline="")
         for k in range(5):
             c.create_text(left+(right-left)*k/4,h-29,text=f"{xmin+(xmax-xmin)*k/4:.4g}")
         c.create_text((left+right)/2,h-10,text=series[0].axis)

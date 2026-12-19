@@ -1,6 +1,7 @@
 """Tk offline chart: one selected unit-bearing channel, no invented time axis."""
 import tkinter as tk
 from tkinter import ttk
+from .ui_style import BG,SURFACE,INK,ACCENT,MUTED
 from .telemetry import segments
 
 class Chart:
@@ -8,11 +9,12 @@ class Chart:
         if not series:raise ValueError("Keine darstellbaren Messwerte")
         self.series=series
         self.window=tk.Toplevel(parent)
+        self.window.configure(background=BG)
         self.window.title("JoDiag – Messwertverlauf (offline)")
         self.window.geometry("850x480")
         self.selection=ttk.Combobox(self.window,state="readonly",values=[f"{s.label} [{s.unit}]" for s in series])
         self.selection.pack(fill="x",padx=10,pady=8)
-        self.canvas=tk.Canvas(self.window,background="white",highlightthickness=0)
+        self.canvas=tk.Canvas(self.window,background=SURFACE,highlightthickness=0)
         self.canvas.pack(fill="both",expand=True,padx=10,pady=10)
         self.selection.current(0)
         self.selection.bind("<<ComboboxSelected>>",self.draw)
@@ -21,7 +23,8 @@ class Chart:
         s=self.series[self.selection.current()]
         c=self.canvas;c.delete("all")
         runs=segments(s);points=[p for r in runs for p in r]
-        if not points:return
+        if not points:
+            c.create_text(15,15,anchor="nw",text="Keine gültigen Messwerte in diesem Kanal",fill=MUTED);return
         w=max(c.winfo_width(),260);h=max(c.winfo_height(),180)
         left,right,top,bottom=70,w-20,20,h-48
         xs=[p[0] for p in points];ys=[p[1] for p in points]
@@ -42,6 +45,6 @@ class Chart:
         c.create_text((left+right)/2,h-15,text=s.axis)
         for run in runs:
             coords=[q for p in run for q in xy(p)]
-            if len(run)>1:c.create_line(*coords,fill="#226699",width=2)
+            if len(run)>1:c.create_line(*coords,fill=ACCENT,width=2)
             else:
-                x,y=coords;c.create_oval(x-3,y-3,x+3,y+3,fill="#226699",outline="")
+                x,y=coords;c.create_oval(x-3,y-3,x+3,y+3,fill=ACCENT,outline="")

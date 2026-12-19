@@ -27,76 +27,171 @@ from . import canze_catalog, oem_dtc, quality, test_report, renault_decode, ddt_
 from .assistant import plan as diagnosis_plan
 from .print_report import save_html
 from .history import list_reports,read as read_report,compare as compare_reports
+from . import ui_style
+from .ui_results import ResultView
 
 class App:
     def __init__(self,root):
         self.root=root
-        root.title("JoDiag – Diagnose")
-        root.geometry("1000x640")
-        self.paths=[]
-        self.series=[]
-        self.vehicles=[]
-        self.obd_data=None
-        self.obd_source=None
-        f=ttk.Frame(root,padding=12); f.pack(fill="both",expand=True)
-        ttk.Label(f,text="JoDiag | Datenbank & Messwerte",font=("TkDefaultFont",16,"bold")).pack(anchor="w")
-        ttk.Label(f,text="Lokale Auswertung | Experimentelle Leseverbindung separat | Keine Codierung").pack(anchor="w",pady=6)
-        fleetbar=ttk.Frame(f);fleetbar.pack(fill="x",pady=4)
-        ttk.Button(fleetbar,text="Fahrzeugliste laden",command=self.fleet).pack(side="left")
-        self.vehicle=ttk.Combobox(fleetbar,state="readonly",width=48)
-        self.vehicle.pack(side="left",padx=4,fill="x",expand=True)
+        root.title("JoDiag | Werkstatt & Diagnose")
+        root.geometry("1220x820");root.minsize(1000,720)
+        ui_style.apply(root)
+        self.paths=[];self.series=[];self.vehicles=[]
+        self.obd_data=None;self.obd_source=None
+        self.actions={};self.action_pages={};self.nav={}
+        self.page_names=("Start","Diagnose","Messwerte","Werkstatt","Fahrzeugsysteme","Datenbanken","Renault","QualityLab")
+        self.descriptions={
+            "Start":"Fahrzeug wählen, Aufzeichnung öffnen oder einen Prüfauftrag beginnen.",
+            "Diagnose":"Verbindung, Aufzeichnungen und geführte Fehlersuche.",
+            "Messwerte":"Messkanäle vergleichen, aufzeichnen und nach Regeln auswerten.",
+            "Werkstatt":"Prüfaufträge, Reparaturhistorie und Berichte.",
+            "Fahrzeugsysteme":"Elektrofahrzeuge, Autogas, RDKS und Nutzfahrzeuge.",
+            "Datenbanken":"Quellen, Signaldefinitionen und technisches Fachwissen.",
+            "Renault":"Spezielle Steuergerätefunktionen und Kompatibilitätsprüfung.",
+            "QualityLab":"Simulationen, Testberichte und lokale Belegsicherung."}
+        shell=ttk.Frame(root);shell.pack(fill="both",expand=True)
+        sidebar=tk.Frame(shell,bg=ui_style.NAV,width=190);sidebar.pack(side="left",fill="y");sidebar.pack_propagate(False)
+        tk.Label(sidebar,text="JoDiag",bg=ui_style.NAV,fg="white",font=("TkDefaultFont",24,"bold"),anchor="w").pack(fill="x",padx=16,pady=(19,0))
+        tk.Label(sidebar,text="WERKSTATT  /  DIAGNOSE",bg=ui_style.NAV,fg="#B6CEDD",font=("TkDefaultFont",8),anchor="w").pack(fill="x",padx=17,pady=(1,18))
+        f=ttk.Frame(shell,padding=(16,12));f.pack(side="left",fill="both",expand=True)
+        top=ttk.Frame(f);top.pack(fill="x")
+        titlebox=ttk.Frame(top);titlebox.pack(side="left",fill="x",expand=True)
+        self.page_title=tk.StringVar(value="Start")
+        self.page_desc=tk.StringVar(value=self.descriptions["Start"])
+        ttk.Label(titlebox,textvariable=self.page_title,style="Title.TLabel").pack(anchor="w")
+        ttk.Label(titlebox,textvariable=self.page_desc,style="Subtle.TLabel",wraplength=680).pack(anchor="w",pady=(1,5))
+        ttk.Button(top,text="Verbinden / prüfen",style="Primary.TButton",command=self.connect).pack(side="right",anchor="n",padx=(8,0))
+        fleetbar=ttk.Frame(f,style="Card.TFrame",padding=(10,8));fleetbar.pack(fill="x",pady=(6,8))
+        ttk.Label(fleetbar,text="Fahrzeug",style="Card.TLabel").pack(side="left",padx=(0,8))
+        self.vehicle=ttk.Combobox(fleetbar,state="readonly",width=28)
+        self.vehicle.pack(side="left",fill="x",expand=True)
         self.vehicle.bind("<<ComboboxSelected>>",self.select_vehicle)
-        self.tabs=ttk.Notebook(f);self.tabs.pack(fill="x",pady=6)
-        pages={}
-        for name in ("Diagnose","Messwerte","Fahrzeugsysteme","Datenbanken","Renault","QualityLab"):
-            page=ttk.Frame(self.tabs,padding=8);self.tabs.add(page,text=name);pages[name]=page
-        self.actions={}
-        def buttons(page,items):
+        ttk.Button(fleetbar,text="Fahrzeugliste laden",command=self.fleet).pack(side="left",padx=(8,0))
+        self.metric_values=[tk.StringVar(value=v) for v in ("Kein Fahrzeug","Keine OBD-Daten","0","0")]
+        metrics=ttk.Frame(f);metrics.pack(fill="x",pady=(0,8))
+        for i,(label,v) in enumerate(zip(("Auswahl","OBD-Datensatz","Abfragen geladen","Messkanäle"),self.metric_values)):
+            card=ttk.Frame(metrics,style="Card.TFrame",padding=(10,6))
+            card.grid(row=0,column=i,sticky="nsew",padx=(0,6) if i<3 else 0);metrics.columnconfigure(i,weight=1)
+            ttk.Label(card,text=label,style="MetricCaption.TLabel").pack(anchor="w")
+            ttk.Label(card,textvariable=v,style="Metric.TLabel",wraplength=210).pack(anchor="w")
+        self.tabs=ttk.Notebook(f,style="Workspace.TNotebook");self.tabs.pack(fill="x",pady=(0,6))
+        self.pages={}
+        for name in self.page_names:
+            page=ttk.Frame(self.tabs,padding=(0,2));self.tabs.add(page,text=name);self.pages[name]=page
+            button=ttk.Button(sidebar,text=name,style="Nav.TButton",command=lambda n=name:self.navigate(n))
+            button.pack(fill="x",padx=8,pady=2);self.nav[name]=button
+        tk.Label(sidebar,text="LOKALE ARBEIT\nKeine automatische Verbindung",bg=ui_style.NAV,fg="#B6CEDD",justify="left",anchor="w",wraplength=165).pack(side="bottom",fill="x",padx=16,pady=16)
+        def buttons(name,items):
+            page=self.pages[name]
             for i,(label,action) in enumerate(items):
                 button=ttk.Button(page,text=label,command=action)
                 button.grid(row=i//3,column=i%3,sticky="ew",padx=3,pady=3)
                 page.columnconfigure(i%3,weight=1)
-                self.actions[label]=button
-        buttons(pages["Diagnose"],[
-            ("Verbinden / prüfen",self.connect),("OBD-Protokoll importieren",self.obd),
-            ("CAN-Protokoll importieren",self.can),("candump-Aufzeichnung",self.can_stream_import),("Live-Aufzeichnung öffnen",self.recording),
-            ("Fehlercodes erklären",self.dtc),("Diagnoseassistent",self.diagnosis_assistant),("Prüfplan aus Aufzeichnung",self.inspection_plan),("Geführte Diagnose",self.guided_diagnosis),
-            ("Diagnosebericht speichern",self.save_diagnostic_report),("Diagnosehistorie",self.history),
-            ("Bericht druckbar exportieren",self.print_report),("Schnittstellen",lambda:self.show(profiles())),
-            ("Werkstattakte anlegen",self.workshop_create),("Werkstattakte bearbeiten",self.workshop_edit),("Vorher / Nachher",self.workshop_compare)])
-        buttons(pages["Messwerte"],[
-            ("Messwertverlauf",self.chart),("Messwertvergleich",self.multi_chart),
-            ("Messwertprüfung",self.check_measurements),("Sollwertprofil prüfen",self.reference_check),("Lambda-Auswertung",self.lambda_analysis),("JoMeasure-Datei",self.measure_data),("Messgeräte-CSV importieren",self.measure_csv_import),("CAN-Signalprofil anwenden",self.signal_profile_import),("Datensatz vereinheitlichen",self.dataset_convert),("Datensatz öffnen",self.dataset_open),("Datensatz-Regelprüfung",self.dataset_check),("OBD + Messgerät vergleichen",self.compare_measurement)])
-        buttons(pages["Fahrzeugsysteme"],[
-            ("Zoe / EV Messdaten",self.ev_data),("CanZE-Feldprotokoll",self.canze),
-            ("CanZE-Fahrprotokoll",self.canze_drive),("Renault Offline-Dekodierung",self.decode_renault),
-            ("RDKS-Archiv importieren",self.rdks),("Autogas-CSV auswerten",self.lpg),
+                self.actions[label]=button;self.action_pages[label]=name
+        buttons("Start",[
+            ("Aufzeichnung öffnen",self.recording),("Geführten Prüfplan erstellen",self.guided_diagnosis),
+            ("Neuen Werkstattauftrag anlegen",self.workshop_create),("Messwerte ansehen",self.multi_chart),
+            ("Diagnosewissen ansehen",self.diagnostic_knowledge),("Offline-Simulation starten",self.simulate)])
+        buttons("Diagnose",[
+            ("Verbinden / prüfen",self.connect),("OBD-Protokoll importieren",self.obd),("Live-Aufzeichnung öffnen",self.recording),
+            ("CAN-Protokoll importieren",self.can),("candump-Aufzeichnung",self.can_stream_import),
+            ("Fehlercodes erklären",self.dtc),("Diagnoseassistent",self.diagnosis_assistant),
+            ("Prüfplan aus Aufzeichnung",self.inspection_plan),("Geführte Diagnose",self.guided_diagnosis),("Schnittstellen",lambda:self.show(profiles()))])
+        buttons("Messwerte",[
+            ("Messwertverlauf",self.chart),("Messwertvergleich",self.multi_chart),("Messwertprüfung",self.check_measurements),
+            ("Sollwertprofil prüfen",self.reference_check),("Lambda-Auswertung",self.lambda_analysis),("JoMeasure-Datei",self.measure_data),
+            ("Messgeräte-CSV importieren",self.measure_csv_import),("CAN-Signalprofil anwenden",self.signal_profile_import),
+            ("Datensatz vereinheitlichen",self.dataset_convert),("Datensatz öffnen",self.dataset_open),
+            ("Datensatz-Regelprüfung",self.dataset_check),("OBD + Messgerät vergleichen",self.compare_measurement)])
+        buttons("Werkstatt",[
+            ("Werkstattakte anlegen",self.workshop_create),("Werkstattakte bearbeiten",self.workshop_edit),("Vorher / Nachher",self.workshop_compare),
+            ("Diagnosebericht speichern",self.save_diagnostic_report),("Diagnosehistorie",self.history),("Bericht druckbar exportieren",self.print_report)])
+        buttons("Fahrzeugsysteme",[
+            ("Zoe / EV Messdaten",self.ev_data),("CanZE-Feldprotokoll",self.canze),("CanZE-Fahrprotokoll",self.canze_drive),
+            ("Renault Offline-Dekodierung",self.decode_renault),("RDKS-Archiv importieren",self.rdks),("Autogas-CSV auswerten",self.lpg),
             ("Autogas-CSV zuordnen",self.lpg_mapped),("J1939 / Nutzfahrzeuge offline",self.j1939_import),("UDS / KWP Antwort prüfen",self.payload_review)])
-        db=ttk.Frame(pages["Datenbanken"]);db.pack(fill="x")
-        buttons(db,[("Datenbank hinzufügen",self.add),("Übersetzungsabdeckung",self.audit),
-            ("ECU-Liste vergleichen",self.batch),("Renault-Projektübersicht",self.renault),
-            ("CanZE-Signalkatalog",self.signal_catalog),("Hersteller-Fehlercode",self.oem_lookup),
+        buttons("Datenbanken",[
+            ("Datenbank hinzufügen",self.add),("Übersetzungsabdeckung",self.audit),("ECU-Liste vergleichen",self.batch),
+            ("Renault-Projektübersicht",self.renault),("CanZE-Signalkatalog",self.signal_catalog),("Hersteller-Fehlercode",self.oem_lookup),
             ("Diagnosewissen",self.diagnostic_knowledge),("Lokales Fachwissen öffnen",self.local_knowledge_open)])
-        buttons(pages["Renault"],[("KWP-Adresskandidaten",self.address_candidates),("Renault Identifikation offline",self.renault_id_match),("DDT-Messwertdefinitionen",self.ddt_values),("DDT-Fehlercode nachschlagen",self.ddt_fault),("DDT-Fehlerantwort offline",self.ddt_fault_payload),("ECU-Projektabdeckung",self.project_coverage),("OEM-Leseprüfung vorbereiten",self.oem_read_preflight),("DDT-Quellen vergleichen",self.ddt_sources_compare),("DDT-Layouts vergleichen",self.ddt_layout_compare)])
-        self.listbox=tk.Listbox(pages["Datenbanken"],height=3);self.listbox.pack(fill="x",pady=5)
-        row=ttk.LabelFrame(f,text="DDT / Renault – gemeinsamer Datenbankfilter",padding=4);row.pack(fill="x")
+        buttons("Renault",[
+            ("KWP-Adresskandidaten",self.address_candidates),("Renault Identifikation offline",self.renault_id_match),("DDT-Messwertdefinitionen",self.ddt_values),
+            ("DDT-Fehlercode nachschlagen",self.ddt_fault),("DDT-Fehlerantwort offline",self.ddt_fault_payload),("ECU-Projektabdeckung",self.project_coverage),
+            ("OEM-Leseprüfung vorbereiten",self.oem_read_preflight),("DDT-Quellen vergleichen",self.ddt_sources_compare),("DDT-Layouts vergleichen",self.ddt_layout_compare)])
+        self.listbox=tk.Listbox(self.pages["Datenbanken"],height=2,background=ui_style.SURFACE,foreground=ui_style.INK,relief="flat")
+        self.listbox.grid(row=3,column=0,columnspan=3,sticky="ew",padx=3,pady=3)
+        self.filter_frame=ttk.LabelFrame(f,text="DDT / Renault – Datenbankfilter",padding=5)
         self.fields={}
         for i,(name,default) in enumerate([("Projekt","x65"),("Gruppe","Injection"),("Diag",""),("Supplier",""),("Soft",""),("Version","")]):
-            ttk.Label(row,text=name).grid(row=0,column=i,sticky="w")
-            ent=ttk.Entry(row,width=10);ent.insert(0,default);ent.grid(row=1,column=i,sticky="ew",padx=3);self.fields[name]=ent
-            row.columnconfigure(i,weight=1)
-        ttk.Button(row,text="Vergleichen",command=self.match).grid(row=1,column=6)
-        buttons(pages["QualityLab"],[
-            ("Diagnose-Simulation (offline)",self.simulate),("Testbericht speichern",self.save_test_report),
-            ("Testberichte vergleichen",self.compare_test_reports),("Privates Belegpaket erstellen",self.evidence_create),("Belegpaket prüfen",self.evidence_verify),("Belegpaket-Restore testen",self.evidence_restore)])
+            ttk.Label(self.filter_frame,text=name).grid(row=0,column=i,sticky="w")
+            ent=ttk.Entry(self.filter_frame,width=9);ent.insert(0,default);ent.grid(row=1,column=i,sticky="ew",padx=3);self.fields[name]=ent
+            self.filter_frame.columnconfigure(i,weight=1)
+        ttk.Button(self.filter_frame,text="Vergleichen",command=self.match).grid(row=1,column=6)
+        buttons("QualityLab",[
+            ("Diagnose-Simulation (offline)",self.simulate),("Testbericht speichern",self.save_test_report),("Testberichte vergleichen",self.compare_test_reports),
+            ("Privates Belegpaket erstellen",self.evidence_create),("Belegpaket prüfen",self.evidence_verify),("Belegpaket-Restore testen",self.evidence_restore)])
+        searchbar=ttk.Frame(f);searchbar.pack(fill="x",pady=(0,6));self.searchbar=searchbar
+        self.actions_visible=True
+        self.toggle_button=ttk.Button(searchbar,text="Funktionen ausblenden",command=self.toggle_actions);self.toggle_button.pack(side="right",padx=(6,0))
+        ttk.Label(searchbar,text="Funktion finden",style="Subtle.TLabel").pack(side="left",padx=(0,8))
+        self.search=tk.StringVar()
+        self.search_entry=ttk.Entry(searchbar,textvariable=self.search,width=22);self.search_entry.pack(side="left")
+        self.search_results=ttk.Combobox(searchbar,state="readonly");self.search_results.pack(side="left",fill="x",expand=True,padx=6)
+        ttk.Button(searchbar,text="Öffnen",command=self.open_search).pack(side="right")
+        self.search.trace_add("write",self.update_search)
+        self.search_entry.bind("<Return>",lambda e:self.open_search())
+        self.search_results.bind("<Return>",lambda e:self.open_search())
+        root.bind("<Control-f>",lambda e:self.search_entry.focus_set())
         self.status=tk.StringVar(value="Keine Daten geladen")
-        ttk.Label(f,textvariable=self.status).pack(anchor="w")
-        panel=ttk.Frame(f);panel.pack(fill="both",expand=True,pady=8)
-        self.out=tk.Text(panel,wrap="word",state="disabled")
-        scroll=ttk.Scrollbar(panel,command=self.out.yview);self.out.configure(yscrollcommand=scroll.set)
-        scroll.pack(side="right",fill="y");self.out.pack(side="left",fill="both",expand=True)
+        ttk.Label(f,textvariable=self.status,style="Subtle.TLabel").pack(side="bottom",anchor="w",pady=(6,0))
+        self.results_frame=ttk.Frame(f);self.results_frame.pack(fill="both",expand=True)
+        self.results=ResultView(self.results_frame);self.out=self.results.raw
+        self.results.channels.bind("<Double-1>",self.open_selected_channel)
+        self.navigate("Start");self.update_search()
+        self.show({"Willkommen":"JoDiag – lokaler Werkstattarbeitsplatz","Erste Schritte":["Fahrzeug auswählen oder Fahrzeugliste laden","Aufzeichnung öffnen oder bewusst eine Leseverbindung starten","Geführte Diagnose und Messwerte prüfen","Werkstattakte und Belege speichern"],"Hinweis":"Keine automatische Fahrzeugverbindung. Keine Codierung oder Stellgliedansteuerung."})
         if default_path().is_file():
-            self.safe(lambda:self.populate_fleet(default_path()))
+            try:self.populate_fleet(default_path());self.update_metrics()
+            except Exception as exc:self.show({"Hinweis":"Fahrzeugliste konnte nicht geladen werden","Fehler":str(exc)})
+    def navigate(self,name):
+        if name not in self.pages:raise ValueError("Unbekannter Bereich")
+        self.tabs.select(self.pages[name]);self.page_title.set(name);self.page_desc.set(self.descriptions[name])
+        self.root.update_idletasks()
+        self.tabs.configure(height=self.pages[name].winfo_reqheight())
+        for n,b in self.nav.items():b.configure(style="NavActive.TButton" if n==name else "Nav.TButton")
+        if not self.actions_visible:self.toggle_actions()
+        if name in ("Datenbanken","Renault"):
+            self.filter_frame.pack(fill="x",pady=(0,6),before=self.results_frame)
+        else:self.filter_frame.pack_forget()
+    def toggle_actions(self):
+        if self.actions_visible:
+            self.tabs.pack_forget();self.filter_frame.pack_forget()
+            self.actions_visible=False;self.toggle_button.configure(text="Funktionen anzeigen")
+        else:
+            self.tabs.pack(fill="x",pady=(0,6),before=self.searchbar)
+            self.actions_visible=True;self.toggle_button.configure(text="Funktionen ausblenden")
+            if self.page_title.get() in ("Datenbanken","Renault"):
+                self.filter_frame.pack(fill="x",pady=(0,6),before=self.results_frame)
+    def open_selected_channel(self,event=None):
+        items=self.results.channels.selection()
+        if not items:return
+        i=self.results.channels.index(items[0])
+        if i<len(self.series):Chart(self.root,[self.series[i]])
+    def update_search(self,*args):
+        terms=self.search.get().casefold().split()
+        self.search_labels=[label for label in self.actions if all(t in (self.action_pages[label]+" "+label).casefold() for t in terms)]
+        self.search_results.configure(values=[self.action_pages[x]+"  /  "+x for x in self.search_labels])
+        if self.search_labels:self.search_results.current(0)
+        else:self.search_results.set("Keine passende Funktion")
+    def open_search(self):
+        i=self.search_results.current()
+        if 0<=i<len(self.search_labels):
+            label=self.search_labels[i];self.navigate(self.action_pages[label]);self.actions[label].invoke()
+    def update_metrics(self):
+        i=self.vehicle.current()
+        name=self.vehicles[i]["name"] if 0<=i<len(self.vehicles) else "Kein Fahrzeug"
+        source={"live_recording":"Aufzeichnung","can_import":"CAN-Import","kwp_import":"KWP-Import"}.get(self.obd_source,"Keine OBD-Daten")
+        for v,x in zip(self.metric_values,(name,source,str(len(self.obd_data or [])),str(len(self.series)))):v.set(x)
+        self.status.set(f"Lokale Ansicht  |  OBD-Datensatz: {source}  |  {len(self.series)} Messkanäle  |  Kein Nachweis einer aktiven Verbindung")
     def populate_fleet(self,p):
         self.vehicles=load_fleet(p)
         self.vehicle.configure(values=[r["name"] for r in self.vehicles])
@@ -523,9 +618,8 @@ class App:
         p=filedialog.askopenfilename(filetypes=[("JoDiag JSONL","*.jsonl")])
         if p:self.safe(lambda:self.read_obd(p,replay_recording))
     def show(self,value):
-        self.status.set(f"OBD-Datensatz: {self.obd_source or 'keiner'} | Messkanäle: {len(self.series)}")
-        self.out.configure(state="normal");self.out.delete("1.0","end")
-        self.out.insert("end",json.dumps(value,ensure_ascii=False,indent=2));self.out.configure(state="disabled")
+        self.update_metrics()
+        self.results.show(value,self.series)
     def safe(self,fn):
         try:self.show(fn())
         except Exception as e:messagebox.showerror("JoDiag",str(e))

@@ -65,12 +65,13 @@ class ConnectDialog:
         self.log_protocol=0
         self.pids = {}
         self.controls = [self.refresh, self.check, self.protocol,self.target,self.focus_button]
-        for c in sorted(READS - {"0100"}):
+        pid_box=ttk.LabelFrame(f,text="Messparameter auswählen",padding=5);pid_box.pack(fill="x",pady=4)
+        for i,c in enumerate(sorted(READS - {"0100"})):
             var = tk.BooleanVar(value=False)
             pid = int(c[2:], 16)
             label = PIDS[pid][0] if pid in PIDS else STATE_PIDS.get(pid,"MIL / Fehleranzahl")
-            button = ttk.Checkbutton(f, text=f"{c} – {label}", variable=var)
-            button.pack(anchor="w")
+            button = ttk.Checkbutton(pid_box, text=f"{c} – {label}", variable=var)
+            button.grid(row=i//2,column=i%2,sticky="w",padx=(0,8),pady=1)
             self.pids[c] = var
             self.controls.append(button)
         self.dtc = tk.BooleanVar(value=False)

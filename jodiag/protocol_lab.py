@@ -5,7 +5,15 @@ from . import j1939,can_stream,diagnostic_payload
 
 def run(name):
     expected="ok";actual="ok"
-    if name.startswith("uds_"):
+    if name=="industrial_warmup":
+        lines=["(1) can0 0CF00400#FF00640019FFFFFF","(1.1) can0 18FEEE00#50FFFFFFFFFFFFFF","(1.2) can0 18FEEF00#FFFFFF50FFFFFFFF","(1.3) can0 18FEF700#FFFFFFFFF000FFFF","(2) can0 18FEEE00#7DFFFFFFFFFFFFFF","(3) can0 18FEEE00#FEFFFFFFFFFFFFFF"]
+        with TemporaryDirectory() as d:
+            p=Path(d)/"synthetic.log";p.write_text("\n".join(lines))
+            channels,v=j1939.analyze(can_stream.load(p,kind="simulation"),"can0")
+        found={s.label.rsplit(" ",1)[-1]:[y for _,y in s.points] for s in channels}
+        if found!={"100":[320],"110":[40,85,None],"168":[12],"190":[800],"513":[-25]} or v["issues"]:
+            actual="incorrect_channels"
+    elif name.startswith("uds_"):
         q="19 02 FF";r="59 02 0C 12 34 56 04"
         if name=="uds_negative":r="7F 19 12";expected="negative_response"
         elif name=="uds_truncated":r="59 02 FF 12";expected="ValueError"
@@ -28,4 +36,4 @@ def run(name):
         elif len(v["dm1"])!=(2 if name=="bam_two_sources" else 1):actual="wrong_count"
         elif any(x["fault_memory_complete_verified"] for x in v["dm1"]):actual="false_verdict"
     return {"scenario":"protocol_"+name,"kind":"simulation","hardware_access":False,"passed":actual==expected,"actual":actual,"expected":expected}
-def run_all():return [run(n) for n in ("uds_status","uds_negative","uds_truncated","bam_normal","bam_incomplete","bam_sequence","bam_two_sources")]
+def run_all():return [run(n) for n in ("uds_status","uds_negative","uds_truncated","bam_normal","bam_incomplete","bam_sequence","bam_two_sources","industrial_warmup")]

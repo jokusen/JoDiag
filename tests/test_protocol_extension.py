@@ -38,7 +38,7 @@ class ProtocolTests(unittest.TestCase):
     def test_qualitylab(self):
         from jodiag.protocol_lab import run_all
         rows=run_all()
-        self.assertEqual(len(rows),7)
+        self.assertEqual(len(rows),8)
         self.assertTrue(all(r["passed"] for r in rows),rows)
     def test_legacy_dm1_not_decoded(self):
         r=j1939.dm1(bytes.fromhex("00 FF 6E 03 05 8A FF FF"))
@@ -56,3 +56,17 @@ class ProtocolTests(unittest.TestCase):
         self.assertEqual(len(local_knowledge.select(d,scope,kind="simulation")["cards"]),1)
         self.assertEqual(local_knowledge.select(d,{**scope,"revision":"2"},kind="simulation")["cards"],[])
         with self.assertRaises(ValueError):local_knowledge.select(d,scope,kind="recorded")
+    def test_j1939_extended_signals(self):
+        s=self.stream(["(1) can0 18FEEE00#7DFFFFFFFFFFFFFF","(2) can0 18FEEF00#FFFFFF50FFFFFFFF","(3) can0 18FEF700#FFFFFFFFF000FFFF",
+                       "(4) can0 18FEFC00#FF64FFFFFFFFFFFF","(5) can0 18FEE500#64000000FFFFFFFF","(6) can0 0CF00300#FFFF50FFFFFFFFFF",
+                       "(7) can0 18FEEE00#FEFFFFFFFFFFFFFF","(8) can0 18FEEE01#64FFFFFFFFFFFFFF"])
+        channels,r=j1939.analyze(s,"can0")
+        found={x.label.split(" SPN ")[-1]+"/"+x.label[3:5]:[v for _,v in x.points] for x in channels}
+        self.assertEqual(found["110/00"],[85,None])
+        self.assertEqual(found["110/01"],[60])
+        self.assertEqual(found["100/00"],[320])
+        self.assertEqual(found["168/00"],[12])
+        self.assertEqual(found["96/00"],[40])
+        self.assertEqual(found["247/00"],[5])
+        self.assertEqual(found["92/00"],[80])
+        self.assertEqual(r["issues"],[])

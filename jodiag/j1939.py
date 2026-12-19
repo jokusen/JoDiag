@@ -4,7 +4,22 @@ from .telemetry import Series
 
 SOURCES=["https://www.csselectronics.com/pages/j1939-explained-simple-intro-tutorial",
          "https://www.csselectronics.com/pages/j1939-73-dm1-diagnostic-message-dtc",
-         "https://canlogger.csselectronics.com/tools-docs/decoders_txt/transportprotocol/j1939tp.html"]
+         "https://canlogger.csselectronics.com/tools-docs/decoders_txt/transportprotocol/j1939tp.html",
+         "https://www.cattron.com/wp-content/uploads/dynagen-tough-series-J1939-reference-manual-en.pdf#page=23"]
+
+# Selected standard field layouts, DynaGen J1939 Reference Manual p. 23.
+# Conservative numerical data range; all reserved/error/unavailable values
+# and out-of-range values are represented as missing, not physical readings.
+# (SPN, label, unit, byte offset, length, scale, offset, maximum raw)
+SIGNALS={
+ 61444:((190,"Motordrehzahl","U/min",3,2,.125,0,64255),(513,"Motordrehmoment (relativ)","%",2,1,1,-125,250)),
+ 61443:((92,"Motorlast","%",2,1,1,0,125),),
+ 65262:((110,"Kühlmitteltemperatur","°C",0,1,1,-40,250),),
+ 65263:((100,"Motoröldruck","kPa",3,1,4,0,250),),
+ 65271:((168,"Versorgungsspannung","V",4,2,.05,0,64255),),
+ 65276:((96,"Kraftstofffüllstand","%",1,1,.4,0,250),),
+ 65253:((247,"Motorbetriebsstunden","h",0,4,.05,0,0xFAFFFFFF),),
+}
 
 def header(ident):
     if not valid_id(ident) or len(ident)!=8:raise ValueError("29-bit CAN ID required")
@@ -37,10 +52,11 @@ def analyze(stream,bus):
         if pgn==65226:
             try:faults.append({"source":sa,"time_s":t,**dm1(data)})
             except ValueError as exc:issues.append({"source":sa,"time_s":t,"reason":str(exc)})
-        elif pgn==61444:
-            if len(data)!=8:issues.append({"source":sa,"time_s":t,"reason":"invalid_eec1_length"});return
-            raw=int.from_bytes(data[3:5],"little")
-            samples.setdefault(sa,[]).append((t,raw*.125 if raw<=64255 else None))
+        elif pgn in SIGNALS:
+            if len(data)!=8:issues.append({"source":sa,"time_s":t,"reason":"invalid_pgn_length","pgn":pgn});return
+            for spn,label,unit,start,n,factor,offset,max_raw in SIGNALS[pgn]:
+                raw=int.from_bytes(data[start:start+n],"little")
+                samples.setdefault((sa,spn,label,unit),[]).append((t,raw*factor+offset if raw<=max_raw else None))
     for f in stream["frames"]:
         if f["bus"]!=bus or len(f["id"])!=8:continue
         h=header(f["id"]);pgn=h["pgn"];sa=h["source"];t=f["time_s"];b=bytes.fromhex(f["data"])
@@ -66,7 +82,7 @@ def analyze(stream,bus):
             else:pending[sa]=(target,n,seq+1,t,raw)
         else:emit(pgn,sa,t,b)
     for sa,(_,_,_,t,_) in pending.items():issues.append({"source":sa,"time_s":t,"reason":"incomplete_bam"})
-    channels=[Series(f"SA {sa:02X} / Motordrehzahl SPN 190","U/min","CAN-Aufzeichnung [s]",tuple(points)) for sa,points in sorted(samples.items())]
+    channels=[Series(f"SA {sa:02X} / {label} SPN {spn}",unit,"CAN-Aufzeichnung [s]",tuple(points)) for (sa,spn,label,unit),points in sorted(samples.items())]
     return channels,{"kind":stream["kind"],"source_sha256":stream["sha256"],"bus":bus,"pgns":[{"source":sa,"pgn":pgn,"frames":n} for (sa,pgn),n in sorted(groups.items())],
         "dm1":faults,"issues":issues,"sources":SOURCES,"identity_verified":False,
         "note":"Explicit J1939 bus selection. Broadcast BAM only; no addressed TP, address claiming, live traffic or complete fault-memory assertion."}

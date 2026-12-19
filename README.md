@@ -886,3 +886,36 @@ manually associated manufacturer/variant/ECU/revision. Simulated content
 cannot be used in a real-data context. The synthetic example is not an
 OEM specification. No automatic diagnosis or live requests.
 Seven additional synthetic protocol scenarios bring QualityLab to 97.
+
+### Modern desktop workspace
+
+The desktop now opens on a Start page with a consistent light theme,
+dark side navigation, prominent explicit connection control, vehicle
+selection and four local-data status cards. Eight sections separate
+everyday diagnostics, measurement work, workshop cases, specialized
+vehicle systems, databases, Renault and QualityLab. The function
+finder searches section and action names (Ctrl+F); selecting an action
+never bypasses its existing confirmation dialog. The Renault database
+filter is only shown on its relevant pages. Hide the action area to
+give results more space, particularly on smaller displays.
+
+Results have a structured, expandable German-labelled view, a channel
+table with last valid/minimum/maximum values, point counts and missing
+values, and the original JSON. Double-click a measurement row to open
+its chart or a leaf result to view its full text; Ctrl+C copies selected
+result rows. The structured view is intentionally bounded to 1500
+nodes, while the original JSON remains accessible. The status cards
+describe local data, not a confirmed active vehicle connection.
+The connection dialog uses a compact two-column parameter selection;
+all existing read-only controls and confirmation requirements remain.
+No new runtime UI dependency has been introduced.
+
+J1939 offline decoding now includes eight selected SPNs: engine speed,
+relative torque, load, coolant temperature, oil pressure, supply voltage,
+fuel level and engine operating hours. Field layout and scaling reference:
+DynaGen J1939 Reference Manual 9M02-9252-A201, p. 23,
+https://www.cattron.com/wp-content/uploads/dynagen-tough-series-J1939-reference-manual-en.pdf
+Out-of-range/reserved values remain missing. This is a limited passive
+decoder, not a complete SAE catalog, ISOBUS implementation, live
+qualification or a manufacturer-specific component specification.
+QualityLab includes a synthetic industrial warmup with missing values.
