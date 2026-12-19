@@ -7,7 +7,20 @@ def plan(transactions):
     if not transactions:raise ValueError("Load a real or recorded OBD dataset first")
     observed=summarize(transactions)
     checks=[]
-    failed=[i for i,t in enumerate(transactions) if not t["records"] or any(r.get("status")!="ok" for r in t["records"])]
+    advertised={}
+    failed=[];unsupported=[]
+    for i,t in enumerate(transactions):
+        if t["command"]=="0100":
+            advertised={r["ecu"]:set(r.get("supported",[])) for r in t["records"] if r.get("status")=="ok" and "ecu" in r}
+        if not t["records"]:failed.append(i);continue
+        for r in t["records"]:
+            if r.get("status")=="ok":continue
+            if (t["command"].startswith("01") and r.get("status")=="negative_response" and r.get("nrc")=="12"
+                and r.get("ecu") in advertised and t["command"][2:] not in advertised[r["ecu"]]):
+                unsupported.append({"transaction":i,"ecu":r["ecu"],"command":t["command"]})
+            elif i not in failed:failed.append(i)
+    if unsupported:
+        checks.append({"step":"Nicht unterstützte Abfrage","evidence":unsupported,"action":"Antwortendes Steuergerät bietet diese PID nicht an; kein Kommunikationsabbruch."})
     if failed:
         checks.append({"step":"Kommunikation prüfen","evidence":{"transaction_indices":failed},
                        "action":"Adapterverbindung, Protokoll und Versorgung nach Herstellerangaben prüfen; fehlende Antworten nicht als fehlerfrei werten."})

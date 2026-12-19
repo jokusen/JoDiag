@@ -47,3 +47,14 @@ MIL/count, coolant temperature, engine speed and vehicle speed.
 Both addresses reported zero stored generic codes, MIL off, coolant
 39 C, 0 rpm and 0 km/h. This does not qualify all ECUs or manufacturer
 DTCs. Raw files remain private. No 5-baud or OEM session was tested.
+
+## 2026-12-19: additional generic KWP reads while running
+
+Tested release: `fc3733df329acd494bc5667c5e1e594a2b28f39c`.
+Adapter voltage 14.3 V while running; not independently calibrated.
+Four rounds of nine PIDs plus discovery, 37 requests, 54 positive
+responses, 20 negative NRC 12 replies from the non-advertising ECU.
+All requests completed and protocol closed. Six additional generic
+PIDs read on real hardware. 15 numeric channels, about 23 seconds.
+No OEM identification read, targeted header, focused pacing, 5-baud,
+or catalyst diagnosis physically tested. See LAMBDA_DIAGNOSTICS.md.

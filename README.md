@@ -548,3 +548,25 @@ source addresses in a replayed KWP discovery. The project is chosen
 explicitly. Address agreement does not verify ECU identity, software
 revision, session compatibility or permissions. No local DDT data is
 bundled. See docs/HARDWARE_VALIDATION.md for the real FastInit result.
+
+### Focused KWP and lambda review
+
+CLI FastInit supports a deliberately selected physical address with
+`--target 7A`, checking that returned source addresses match.
+`--focused` accepts one or two selected supported PIDs, at most 20
+rounds, no DTC read, with a 100 ms inter-request pause instead of 300 ms.
+This reduces intentional delay, not adapter response latency.
+The selected target still has to answer discovery; failure stops the
+capture without fallback. AT header reference:
+https://www.scandoc.org/en/develop/elm327.html .
+Targeted and focused modes are simulated, not hardware qualified.
+
+The offline STD_A 21 80 decoder validates a recorded short KWP frame
+and extracts candidate identity fields. Actual layout is checked
+against the local PyRen readECUIds implementation and selected DDT
+identification request. No OEM session or identification command is
+transmitted. Exact software identity remains unverified.
+
+The new Lambda-Auswertung view summarizes each signal separately,
+shows sampling gaps, and only assigns sensor roles after explicit
+confirmation. References and limitations: docs/LAMBDA_DIAGNOSTICS.md.

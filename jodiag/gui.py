@@ -23,7 +23,7 @@ from .multi_chart import MultiChart
 from .dtc_info import summarize as summarize_dtc
 from .reports import build as build_report, save as save_report
 from . import ev, measure_import, canze_log, canze_data
-from . import canze_catalog, oem_dtc, quality, test_report, renault_decode, ddt_address
+from . import canze_catalog, oem_dtc, quality, test_report, renault_decode, ddt_address, lambda_review
 from .assistant import plan as diagnosis_plan
 from .print_report import save_html
 from .history import list_reports,read as read_report,compare as compare_reports
@@ -65,7 +65,7 @@ class App:
             ("Bericht druckbar exportieren",self.print_report),("Schnittstellen",lambda:self.show(profiles()))])
         buttons(pages["Messwerte"],[
             ("Messwertverlauf",self.chart),("Messwertvergleich",self.multi_chart),
-            ("Messwertprüfung",self.check_measurements),("JoMeasure-Datei",self.measure_data)])
+            ("Messwertprüfung",self.check_measurements),("Lambda-Auswertung",self.lambda_analysis),("JoMeasure-Datei",self.measure_data)])
         buttons(pages["Fahrzeugsysteme"],[
             ("Zoe / EV Messdaten",self.ev_data),("CanZE-Feldprotokoll",self.canze),
             ("CanZE-Fahrprotokoll",self.canze_drive),("Renault Offline-Dekodierung",self.decode_renault),
@@ -128,6 +128,13 @@ class App:
         if not self.obd_data:
             messagebox.showinfo("JoDiag","Zuerst OBD-Aufzeichnung laden");return
         self.safe(lambda:diagnosis_plan(self.obd_data))
+    def lambda_analysis(self):
+        if not self.obd_data:
+            messagebox.showinfo("JoDiag","Zuerst OBD-Aufzeichnung laden");return
+        ecu=simpledialog.askstring("Lambda-Auswertung","Steuergeräteadresse",parent=self.root)
+        if not ecu:return
+        roles=messagebox.askyesno("Sondenposition bestätigt?","Ist Signal 1 die Vor-Kat-Regelsonde und Signal 2 die Nach-Kat-Monitorsonde?",parent=self.root)
+        self.safe(lambda:lambda_review.review(self.obd_data,ecu.strip().upper(),roles_confirmed=roles))
     def address_candidates(self):
         if not self.obd_data:
             messagebox.showinfo("JoDiag","Zuerst KWP-Aufzeichnung laden");return
