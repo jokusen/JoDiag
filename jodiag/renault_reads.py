@@ -6,7 +6,7 @@ import re
 import time
 from . import ddt_offline,ddt_fault_response,ddt_terms,renault_ident_live,renault_kwp_id,kwp_live
 from .database import FIELDS
-from .elm_probe import _exchange
+from .elm_probe import _exchange,probe
 from .live_run import open_serial,BAUDS
 
 def identifiers(raw,target):
@@ -80,9 +80,18 @@ def capture(port,baud,output,source,member,project,target,identity_raw,prefixes=
         if cancelled():return "cancelled"
         with factory(port,baud) as t:
             try:
-                for command in kwp_live.SETUP+("ATTP5","ATSW00","ATSH81"+target+"F1"):
+                v=probe(t)["voltage_v"];record(event="voltage",voltage_v=v)
+                if v is None or not 11.8<=v<=15:return "voltage_unconfirmed"
+                for command in ("ATPC",)+kwp_live.SETUP+("ATTP5","ATSW00","ATSH81"+target+"F1"):
                     if cancelled():return "cancelled"
                     if _exchange(t,command)!="OK":raise OSError("Adapter rejected "+command)
+                if cancelled():return "cancelled"
+                if _exchange(t,"ATDPN")!="5":return "protocol_mismatch"
+                for _ in range(22):
+                    if cancelled():return "cancelled"
+                    delay(.25)
+                v=probe(t)["voltage_v"];record(event="voltage_recheck",voltage_v=v)
+                if v is None or not 11.8<=v<=15:return "voltage_unconfirmed"
                 if cancelled():return "cancelled"
                 init=_exchange(t,"ATFI",timeout=8);record(event="init",raw=init)
                 if init not in renault_ident_live.INIT_OK:return "init_not_confirmed"

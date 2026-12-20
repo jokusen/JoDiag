@@ -11,7 +11,7 @@ XML=ddt_lab.XML.replace('<Target Name="Synthetic">','<Target Name="Synthetic"><P
 def run(name):
     old=frame(identity_lab.payload(),ecu=0x7a)
     responses={c:"OK" for c in kwp_live.SETUP+("ATTP5","ATSW00","ATSH817AF1","ATFI","ATPC")}
-    responses.update({"2180":old,"21A0":frame("61 A0 04 00 08",ecu=0x7a),"17FF00":frame("57 02 10 01 41",ecu=0x7a)})
+    responses.update({"ATI":"SIM","STDI":"SIM","VTVERS":"SIM","ATRV":"12.5V","ATDPN":"5","2180":old,"21A0":frame("61 A0 04 00 08",ecu=0x7a),"17FF00":frame("57 02 10 01 41",ecu=0x7a)})
     xml=XML;expected="ok";prefixes=["61A0"];dtc=True
     if name=="mismatch":xml=XML.replace('Version="7308"','Version="7309"');expected="identity_mismatch"
     elif name=="changed_identity":
@@ -25,6 +25,8 @@ def run(name):
     elif name=="cancelled":expected="cancelled"
     elif name=="close_failure":responses["ATPC"]="?";expected="OSError"
     elif name=="unsupported":prefixes=["6181"];expected="ValueError"
+    elif name=="low_voltage":responses["ATRV"]="11.0V";expected="voltage_unconfirmed"
+    elif name=="protocol_mismatch":responses["ATDPN"]="6";expected="protocol_mismatch"
     elif name=="init_failure":responses["ATFI"]="BUS INIT: ERROR";expected="init_not_confirmed"
     elif name!="normal":raise ValueError("Unknown scenario")
     t=SimTransport(responses)
@@ -38,12 +40,13 @@ def run(name):
     valid=actual==expected
     if name in ("mismatch","unsupported"):valid=valid and not t.commands and not rows
     else:valid=valid and t.closed and t.commands[-1]=="ATPC"
-    if name in ("mismatch","unsupported","changed_identity","cancelled","init_failure"):valid=valid and "21A0" not in t.commands and "17FF00" not in t.commands
+    if name in ("mismatch","unsupported","changed_identity","cancelled","init_failure","low_voltage","protocol_mismatch"):valid=valid and "21A0" not in t.commands and "17FF00" not in t.commands
     if name in ("negative","no_data","wrong_source","bad_checksum","truncated"):valid=valid and "17FF00" not in t.commands
+    if name in ("low_voltage","protocol_mismatch"):valid=valid and "ATFI" not in t.commands and "2180" not in t.commands
     if name=="normal":
         decoded=[r["result"] for r in rows if r["event"]=="decoded"]
         valid=valid and len(decoded)==2 and decoded[0]["values"][0]["value"]==128 and decoded[1]["decoded_count"]==1 and not decoded[1]["fault_memory_complete_verified"]
     return {"scenario":"oem_read_"+name,"kind":"simulation","hardware_access":False,"passed":valid,"actual":actual,"expected":expected,"commands":t.commands}
 
 def run_all():
-    return [run(n) for n in ("normal","mismatch","changed_identity","negative","no_data","wrong_source","bad_checksum","truncated","cancelled","close_failure","unsupported","init_failure")]
+    return [run(n) for n in ("normal","mismatch","changed_identity","negative","no_data","wrong_source","bad_checksum","truncated","cancelled","close_failure","unsupported","init_failure","low_voltage","protocol_mismatch")]

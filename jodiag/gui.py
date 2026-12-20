@@ -30,7 +30,7 @@ from .history import list_reports,read as read_report,compare as compare_reports
 from . import ui_style
 from .ui_results import ResultView
 from .auto_vehicle_gui import AutoDialog
-from . import auto_vehicle, vin_links, icarsoft_history, icarsoft_vin_evidence, icarsoft_scn, ecu_catalog, obdb_decode, scan_plan, virtual_scan, dynamic_lab, hypothesis_lab, knowledge_store, document_review, knowledge_bridge, compatibility, icarsoft_import, diagnostic_store, diagnostic_context, recorded_replay, function_registry, fault_reasoning
+from . import auto_vehicle, vin_links, icarsoft_history, icarsoft_vin_evidence, icarsoft_scn, ecu_catalog, obdb_decode, scan_plan, virtual_scan, dynamic_lab, hypothesis_lab, knowledge_store, document_review, knowledge_bridge, compatibility, icarsoft_import, diagnostic_store, diagnostic_context, recorded_replay, function_registry, fault_reasoning, repair_learning
 
 class App:
     def __init__(self,root):
@@ -117,7 +117,7 @@ class App:
             ("Datensatz vereinheitlichen",self.dataset_convert),("Datensatz öffnen",self.dataset_open),
             ("Datensatz-Regelprüfung",self.dataset_check),("OBD + Messgerät vergleichen",self.compare_measurement)])
         buttons("Werkstatt",[
-            ("iCarsoft-Bericht importieren",self.icarsoft_history_open),("iCarsoft Mehrmarken-Historie",self.icarsoft_batch_open),("Diagnosewissen aktualisieren",self.diagnostic_store_import),("Historische Fehlercodes suchen",self.diagnostic_store_search),("Historische Fehlerbefunde prüfen",self.historical_fault_review),("Diagnoseberichte zuordnen",self.diagnostic_assignments),("Diagnosequellen im Überblick",self.diagnostic_sources),("Steuergeräte und Funktionen",self.function_registry_open),("Aufzeichnungen automatisch prüfen",self.recording_quality_open),("iCarsoft Messwert-/Diagnoseexport",self.icarsoft_export_open),("iCarsoft-Berichte vergleichen",self.icarsoft_compare),("iCarsoft FIN-Protokoll prüfen",self.icarsoft_vin_review),("iCarsoft SCN-Kommunikation untersuchen",self.icarsoft_scn_open),("Werkstattakte anlegen",self.workshop_create),("Werkstattakte bearbeiten",self.workshop_edit),("Vorher / Nachher",self.workshop_compare),
+            ("iCarsoft-Bericht importieren",self.icarsoft_history_open),("iCarsoft Mehrmarken-Historie",self.icarsoft_batch_open),("Diagnosewissen aktualisieren",self.diagnostic_store_import),("Historische Fehlercodes suchen",self.diagnostic_store_search),("Historische Fehlerbefunde prüfen",self.historical_fault_review),("Diagnoseberichte zuordnen",self.diagnostic_assignments),("Diagnosequellen im Überblick",self.diagnostic_sources),("Steuergeräte und Funktionen",self.function_registry_open),("Aufzeichnungen automatisch prüfen",self.recording_quality_open),("iCarsoft Messwert-/Diagnoseexport",self.icarsoft_export_open),("iCarsoft-Berichte vergleichen",self.icarsoft_compare),("iCarsoft FIN-Protokoll prüfen",self.icarsoft_vin_review),("iCarsoft SCN-Kommunikation untersuchen",self.icarsoft_scn_open),("Werkstattakte anlegen",self.workshop_create),("Werkstattakte bearbeiten",self.workshop_edit),("Reparaturergebnis auswerten",self.repair_learning_open),("Reparaturerfahrungen suchen",self.repair_learning_search),("Geprüfte Dokumentreferenzen",self.repair_document_context),("Vorher / Nachher",self.workshop_compare),
             ("Diagnosebericht speichern",self.save_diagnostic_report),("Diagnosehistorie",self.history),("Bericht druckbar exportieren",self.print_report)])
         buttons("Fahrzeugsysteme",[
             ("Zoe / EV Messdaten",self.ev_data),("CanZE-Feldprotokoll",self.canze),("CanZE-Fahrprotokoll",self.canze_drive),
@@ -250,12 +250,12 @@ class App:
             if choice is None:return review
             f=findings[choice-1]
             path=filedialog.askopenfilename(title="Manuell zugeordnete Prüfbelege (JSON-Liste)",filetypes=[("JSON","*.json")])
-            if not path:return f
+            if not path:return repair_learning.next_checks(f)
             q=Path(path)
             if q.stat().st_size>1024*1024:raise ValueError("Prüfbeleg zu groß")
             observations=json.loads(q.read_text(encoding="utf-8-sig"))
             if not messagebox.askyesno("Prüfbelege zuordnen",f"Belege gehören zu {f['ecu']} / {f['code']} und den beschriebenen Betriebsbedingungen? Nur manuelle Zuordnung, kein Reparaturnachweis.",parent=self.root):return f
-            return fault_reasoning.assess(f,observations)
+            return repair_learning.next_checks(f,observations)
         self.safe(run)
     def historical_fault_review(self):
         self.safe(fault_reasoning.history)
@@ -710,6 +710,38 @@ class App:
             else:raise ValueError("Unbekannte Aktion")
             self.workshop_save(case)
         except Exception as exc:messagebox.showerror("JoDiag",str(exc),parent=self.root)
+    def repair_learning_open(self):
+        p=filedialog.askopenfilename(title="Aktuelle private Werkstattakte",filetypes=[("JSON","*.json")])
+        if not p:return
+        def run():
+            case=workshop.load(p)
+            a=filedialog.askopenfilename(title="Zugeordneter Vorher-Bericht",filetypes=[("JSON","*.json")])
+            if not a:return {"status":"cancelled"}
+            b=filedialog.askopenfilename(title="Zugeordneter Nachher-Bericht",filetypes=[("JSON","*.json")])
+            if not b:return {"status":"cancelled"}
+            ecu=simpledialog.askstring("Prüfbefund","Exakte Steuergeräteadresse",parent=self.root)
+            code=simpledialog.askstring("Prüfbefund","Fehlercode aus Vorher-Bericht",parent=self.root)
+            if not ecu or not code:return {"status":"cancelled"}
+            note=simpledialog.askstring("Vergleich","Vergleichbare Betriebsbedingungen beschreiben",parent=self.root)
+            if not note:return {"status":"cancelled"}
+            outcome=simpledialog.askstring("Beobachtetes Fehlerbild","resolved (behoben), persists (weiter vorhanden), uncertain (unklar)",parent=self.root)
+            if not outcome:return {"status":"cancelled"}
+            if not messagebox.askyesno("Vergleich bestätigen","Gleiches Fahrzeug, vergleichbare Betriebsbedingungen und tatsächliches Ergebnis dokumentiert?",parent=self.root):return {"status":"cancelled"}
+            r=repair_learning.review(case,a,b,ecu=ecu.strip().upper(),code=code.strip().upper(),conditions_note=note,observed_outcome=outcome.strip(),confirmed=True)
+            out=repair_learning.save(r,default_path().parent/"repair-learning")
+            return {**r,"private_review_file":str(out)}
+        self.safe(run)
+    def repair_learning_search(self):
+        i=self.vehicle.current()
+        if i<0:
+            messagebox.showinfo("JoDiag","Zuerst Fahrzeug auswählen");return
+        code=simpledialog.askstring("Reparaturerfahrungen","Exakter Fehlercode",parent=self.root)
+        if code:self.safe(lambda:repair_learning.find(default_path().parent/"repair-learning",self.vehicles[i]["id"],code.strip().upper()))
+    def repair_document_context(self):
+        p=filedialog.askopenfilename(title="Privates Wissensverzeichnis",filetypes=[("JSON","*.json")])
+        if not p:return
+        query=simpledialog.askstring("Dokumentreferenzen","Suchbegriff, z. B. Netzteil, Messpunkt",parent=self.root)
+        if query:self.safe(lambda:repair_learning.document_context(knowledge_store.load(p),query))
     def workshop_compare(self):
         try:
             i=self.vehicle.current()

@@ -6,7 +6,7 @@ from jodiag.kwp_lab import frame
 class RenaultReadTests(unittest.TestCase):
     def test_scenarios(self):
         r=renault_read_lab.run_all()
-        self.assertEqual(len(r),12)
+        self.assertEqual(len(r),14)
         self.assertTrue(all(x["passed"] for x in r),r)
     def test_preflight(self):
         with tempfile.TemporaryDirectory() as d:

@@ -1417,3 +1417,19 @@ containing candidate, outcome (supports/contradicts/unknown), source_sha256,
 conditions and note. Conflicting checks remain visible; even supported
 candidates are not verified repairs. Source hashes are operator references,
 not an independent authenticity or calibration proof.
+
+### Follow-up checks and private repair experience
+
+The evidence viewer prioritizes conflicting manual checks, missing context
+and independent verification. Priorities are qualitative, not probabilities.
+The repair-result view requires two exact, hash-linked reports in the same
+case, a recorded repair entry between attachments, comparable ECU/protocol
+scope and an operator-documented symptom outcome. Report summaries are
+recomputed from their stored transactions. Results are saved by content hash
+and searchable by vehicle and code; they remain case-specific candidates,
+not automatically confirmed repairs or transferable OEM knowledge.
+The reviewed document reference view returns advisory entries only, with
+their original source locators. It does not reconstruct schematic topology.
+The existing Renault KWP exact-identity read runner now checks adapter voltage
+before and after setup, fixed protocol, and a quiet interval before FastInit.
+No new OEM command or address is enabled by these checks.

@@ -14,6 +14,7 @@ class Bus:
             self.active=expected;self.opened.append(expected)
             ecu=int(expected,16)
             responses={c:"OK" for c in kwp_live.SETUP+("ATTP5","ATSW00","ATSH81"+expected+"F1","ATFI","ATPC")}
+            responses.update({"ATI":"SIM","STDI":"SIM","VTVERS":"SIM","ATRV":"12.5V","ATDPN":"5"})
             responses["2180"]=frame(identity_lab.payload(),ecu=ecu)
             responses["21A0"]=frame("61 A0 04 00 08" if expected=="7A" else "61 A0 08 00 08",ecu=ecu)
             if expected=="6E" and self.mode=="wrong_source":responses["21A0"]=frame("61 A0 08 00 08",ecu=0x7a)
