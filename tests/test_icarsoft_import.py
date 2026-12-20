@@ -23,7 +23,8 @@ class ImportTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             p=Path(d)
             (p/"datastream_data_name.dat").write_bytes(pack([{"id":1,"dataName":"Sensor"}]))
-            (p/"datastream_data_1.dat").write_bytes(pack([{"time":"00:00","frameList":[{"id":1,"uStr":"V","vStr":"1.2"}]},{"time":"00:01","frameList":[{"id":1,"uStr":"V","vStr":"Unknown"}]}]))
+            (p/"data").mkdir()
+            (p/"data"/"datastream_data_1.dat").write_bytes(pack([{"time":"00:00","frameList":[{"id":1,"uStr":"V","vStr":"1.2"}]},{"time":"00:01","frameList":[{"id":1,"uStr":"V","vStr":"Unknown"}]}]))
             (p/"datastream_data_2.dat").write_bytes(b"")
             (p/"datastream_info.dat").write_text(json.dumps({"recordTotal":2}))
             r=i.stream(p);self.assertTrue(r["count_matches"]);self.assertEqual(i.series(r)[0].points,((0,1.2),(1,None)))

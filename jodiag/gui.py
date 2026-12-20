@@ -914,7 +914,7 @@ class App:
         def run():
             q=Path(p)
             if q.suffix.lower()==".csv":r=icarsoft_import.csv_record(q)
-            elif q.name.startswith("datastream_"):r=icarsoft_import.stream(q.parent)
+            elif q.name.startswith("datastream_"):r=icarsoft_import.stream(q.parent.parent if q.parent.name=="data" else q.parent)
             else:r=icarsoft_import.table(q)
             self.obd_data=None;self.obd_source=None
             self.series=icarsoft_import.series(r) if "frames" in r else []

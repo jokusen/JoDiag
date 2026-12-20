@@ -48,12 +48,13 @@ def stream(folder):
     for row in names:
         if not isinstance(row,dict) or type(row.get("id")) is not int or not isinstance(row.get("dataName"),str) or row["id"] in labels:raise ValueError("Ambiguous measurement labels")
         labels[row["id"]]=row["dataName"]
-    files=sorted(root.glob("datastream_data_*.dat"),key=lambda p:int(p.stem.rsplit("_",1)[1]) if p.stem.rsplit("_",1)[1].isdigit() else -1)
+    files=sorted(list(root.glob("datastream_data_*.dat"))+list((root/"data").glob("datastream_data_*.dat")),key=lambda p:int(p.stem.rsplit("_",1)[1]) if p.stem.rsplit("_",1)[1].isdigit() else -1)
     files=[p for p in files if re.fullmatch(r"datastream_data_[0-9]+",p.stem)]
     if not files or len(files)>MAX_FILES:raise ValueError("No supported measurement chunks")
+    if len({p.name for p in files})!=len(files):raise ValueError("Duplicate measurement chunk")
     frames=[];hashes={"datastream_data_name.dat":digest(names_raw)};empty=[]
     for p in files:
-        raw=read(p);hashes[p.name]=digest(raw)
+        raw=read(p);hashes[p.relative_to(root).as_posix()]=digest(raw)
         if not raw:empty.append(p.name);continue
         frames.extend(array(raw))
         if len(frames)>MAX_ROWS:raise ValueError("Too many frames")
