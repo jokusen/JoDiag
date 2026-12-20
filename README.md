@@ -1288,3 +1288,16 @@ XML; nonprintable supplier bytes are preserved without conversion. The
 private scan report records all planned targets and separates successful
 communication from exact definition matches. Six known addresses do not
 prove full vehicle coverage. Integrated live testing remains separate.
+
+### Clio compatibility evidence review
+
+The offline review in the diagnosis area accepts a private recorded Clio
+scan and the enrolled historical iCarsoft SCN reference. It checks matching
+raw identification fields, validates adjacent checksum-checked historical
+KWP request/response pairs, and tests candidate DDT layouts without
+transmitting anything. Identical archive indexes and identical definition
+files are not treated as independent confirmations. Layout signatures
+include scaling and enumeration metadata. Unknown enums, missing layouts,
+and negative responses stay visible. A successful candidate decode does
+not establish actual signal meaning or full revision compatibility.
+Private logs and third-party database files are not included in this repo.
