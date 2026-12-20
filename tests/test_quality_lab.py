@@ -63,18 +63,22 @@ class QualityTests(unittest.TestCase):
         self.assertTrue(all(r["passed"] and r["kind"]=="simulation" and not r["hardware_access"] for r in rows))
 
 class ReportTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.first=test_report.build()
+        cls.second=test_report.build()
     def test_suite_and_deterministic_comparison(self):
-        a=test_report.build();b=test_report.build()
+        a=copy.deepcopy(self.first);b=copy.deepcopy(self.second)
         self.assertEqual((a["passed"],a["total"]),(950,950))
         self.assertEqual(a["scenarios"],b["scenarios"])
         self.assertEqual(test_report.compare(a,b)["regressions"],[])
         self.assertEqual(len(a["source_sha256"]),64)
     def test_regression_detected(self):
-        a=test_report.build();b=copy.deepcopy(a)
+        a=copy.deepcopy(self.first);b=copy.deepcopy(a)
         b["scenarios"][0]["passed"]=False;b["passed"]-=1
         self.assertEqual(test_report.compare(a,b)["regressions"],[a["scenarios"][0]["scenario"]])
     def test_exclusive_save_and_validation(self):
-        r=test_report.build()
+        r=copy.deepcopy(self.first)
         with tempfile.TemporaryDirectory() as d:
             p=Path(d)/"report.json";test_report.save(p,r)
             self.assertEqual(test_report.load(p),r)
@@ -82,6 +86,6 @@ class ReportTests(unittest.TestCase):
         r["passed"]=0
         with self.assertRaises(ValueError):test_report.validate(r)
     def test_wrong_schema_and_suite(self):
-        r=test_report.build();other=copy.deepcopy(r);other["suite"]="different"
+        r=copy.deepcopy(self.first);other=copy.deepcopy(r);other["suite"]="different"
         with self.assertRaises(ValueError):test_report.compare(r,other)
         with self.assertRaises(ValueError):test_report.validate({"schema":"jodiag.report.v1"})

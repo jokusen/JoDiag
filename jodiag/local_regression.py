@@ -11,7 +11,9 @@ def fingerprint(root):
             h.update(p.relative_to(root).as_posix().encode()+b"\0"+p.read_bytes()+b"\0")
     return h.hexdigest()
 
-def run(folder,*,baseline=None,timeout=120):
+def run(folder,*,baseline=None,timeout=None):
+    if timeout is None:timeout=300 if sys.platform=="win32" else 120
+    if type(timeout) is not int or not 1<=timeout<=900:raise ValueError("Invalid regression timeout")
     root=Path(__file__).resolve().parents[1]
     out=Path(folder);out.mkdir(parents=True,exist_ok=False)
     before=fingerprint(root)
@@ -41,13 +43,13 @@ def run(folder,*,baseline=None,timeout=120):
                 and not any(repeat[k] for k in ("regressions","improvements","added","removed"))
                 and (comparison is None or not comparison["regressions"] and not comparison["removed"]))
     result={"schema":"jodiag.local_regression.v1","created_utc":datetime.now(timezone.utc).isoformat(),"python":sys.version.split()[0],"platform":platform.system(),
-            "source_and_tests_sha256":before,"source_unchanged":same,"unittest_exit_code":rc,"quality_runs":[{"passed":r["passed"],"total":r["total"]} for r in runs],
+            "source_and_tests_sha256":before,"source_unchanged":same,"unittest_exit_code":rc,"unittest_timeout_s":timeout,"quality_runs":[{"passed":r["passed"],"total":r["total"]} for r in runs],
             "matrix_coverage":matrix,"exploration_coverage":exploration,"repeat_comparison":repeat,"baseline_comparison":comparison,"error":error,"passed":passed,"hardware_access":False,
             "note":"One-shot offline gate; repeat compares scenario outcomes, not byte-identical timestamps or UUIDs."}
     (out/"summary.json").write_text(json.dumps(result,ensure_ascii=False,indent=2),encoding="utf-8")
     return result
 
 def main():
-    p=argparse.ArgumentParser(description=__doc__);p.add_argument("--out",required=True,type=Path);p.add_argument("--baseline",type=Path);a=p.parse_args()
-    r=run(a.out,baseline=a.baseline);print(json.dumps({k:v for k,v in r.items() if k not in ("repeat_comparison","baseline_comparison")},indent=2));return 0 if r["passed"] else 1
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument("--out",required=True,type=Path);p.add_argument("--baseline",type=Path);p.add_argument("--timeout",type=int);a=p.parse_args()
+    r=run(a.out,baseline=a.baseline,timeout=a.timeout);print(json.dumps({k:v for k,v in r.items() if k not in ("repeat_comparison","baseline_comparison")},indent=2));return 0 if r["passed"] else 1
 if __name__=="__main__":raise SystemExit(main())
