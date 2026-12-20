@@ -3,6 +3,7 @@ import json,re,time
 from pathlib import Path
 from . import auto_vehicle,can_replay,obd_replay,unified_live,elm_probe
 from .live_run import open_serial
+from . import obd_status
 
 PAGES=tuple(range(0,0x100,0x20))
 def u16(b):return int.from_bytes(b,"big")
@@ -22,6 +23,7 @@ EXTRA={
 }
 NUMERIC={**obd_replay.PIDS,**EXTRA}
 def command(raw):
+    if isinstance(raw,str) and raw in ("03","07","0A","0101","0141"):return bytes.fromhex(raw)
     if not isinstance(raw,str) or not re.fullmatch(r"(?:01[0-9A-F]{2}|02[0-9A-F]{2}00)",raw):raise ValueError("Only standard Mode 01 and freeze frame 00")
     b=bytes.fromhex(raw)
     if b[1] not in (*PAGES,*NUMERIC) and not (b[0]==2 and b[1]==2):raise ValueError("Unsupported PID")
@@ -30,6 +32,7 @@ def command(raw):
 def parse(protocol,cmd,raw):
     c=command(cmd)
     if protocol not in auto_vehicle.PROTOCOLS or not isinstance(raw,str) or len(raw)>4096:raise ValueError("Invalid protocol or reply")
+    if c[0]==10 and protocol in ("4","5"):raise ValueError("Mode 0A requires CAN")
     lines,status=auto_vehicle.lines(raw)
     if status:return {"status":status,"records":[]}
     if protocol in ("4","5"):
@@ -45,13 +48,17 @@ def parse(protocol,cmd,raw):
     for ecu,b in payloads:
         if ecu in seen:raise ValueError("Duplicate response")
         seen.add(ecu)
-        r={"ecu":ecu,"service":c[0],"pid":f"{c[1]:02X}","frame":0 if c[0]==2 else None,"payload_hex":b.hex().upper()}
+        r={"ecu":ecu,"service":c[0],"pid":f"{c[1]:02X}" if len(c)>1 else None,"frame":0 if c[0]==2 else None,"payload_hex":b.hex().upper()}
         if len(b)==3 and b[:2]==bytes((0x7f,c[0])):
             rows.append({**r,"status":"response_pending" if b[2]==0x78 else "negative_response","nrc":f"{b[2]:02X}"});continue
         prefix=bytes([c[0]+0x40])+c[1:]
         if not b.startswith(prefix):raise ValueError("Service, PID or freeze-frame number mismatch")
-        v=b[len(prefix):];pid=c[1]
-        if pid in PAGES:
+        v=b[len(prefix):];pid=c[1] if len(c)>1 else None
+        if c[0] in (3,7,10):
+            r.update(obd_status.codes(c[0],v,can=protocol not in ("4","5")))
+        elif cmd in ("0101","0141"):
+            r.update(obd_status.monitor(pid,v))
+        elif pid in PAGES:
             if len(v)!=4:raise ValueError("Invalid bitmap length")
             r["supported"]=[f"{pid+i:02X}" for i in range(1,33) if pid+i<=255 and u16(v)&(1<<(32-i))]
         elif c[0]==2 and pid==2:
@@ -65,11 +72,11 @@ def parse(protocol,cmd,raw):
         rows.append({**r,"status":"ok"})
     return {"status":"ok" if any(r["status"]=="ok" for r in rows) else "negative_response","records":rows}
 
-def inventory(protocol,exchange,*,freeze=False,selected=(),cancelled=lambda:False):
-    if type(freeze) is not bool:raise ValueError("Explicit freeze option")
+def inventory(protocol,exchange,*,freeze=False,selected=(),health=False,cancelled=lambda:False):
+    if type(freeze) is not bool or type(health) is not bool:raise ValueError("Explicit freeze option")
     selected=tuple(selected)
     if len(selected)>8 or len(set(selected))!=len(selected) or any(type(p) is not int or p not in NUMERIC for p in selected):raise ValueError("Select up to eight numeric PIDs")
-    transactions=[];known={};freeze_known={};frozen={};coverage=[]
+    transactions=[];known={};freeze_known={};frozen={};coverage=[];health_rows={}
     def read(cmd):
         if cancelled():raise InterruptedError("Cancelled")
         raw=exchange(cmd);r=parse(protocol,cmd,raw)
@@ -95,7 +102,7 @@ def inventory(protocol,exchange,*,freeze=False,selected=(),cancelled=lambda:Fals
                 for ecu in sorted(expected-ok):coverage.append({"ecu":ecu,"service":service,"page":f"{pid:02X}","status":"missing_or_negative"})
             expected={ecu for ecu in ok if f"{pid+32:02X}" in scope[ecu]}
     def result():
-        return {"schema":"jodiag.obd_extended.v1","protocol":protocol,
+        return {**({"emissions_status":health_rows} if health else {}),"schema":"jodiag.obd_extended.v1","protocol":protocol,
             "ecus":[{"address":e,"advertised_live_pids":sorted(v),"decodable_numeric_pids":sorted(x for x in v if int(x,16) in NUMERIC),
                 "advertised_freeze_pids":sorted(freeze_known.get(e,set())),"freeze_dtc":frozen.get(e),
                 "freeze_dtc_observed":e in frozen} for e,v in sorted(known.items())],
@@ -103,6 +110,24 @@ def inventory(protocol,exchange,*,freeze=False,selected=(),cancelled=lambda:Fals
             "manufacturer_ecu_identity_verified":False,"fault_memory_complete_verified":False}
     pages(1,known)
     if not known:return result()
+    if health:
+        health_rows.update({ecu:{} for ecu in sorted(known)})
+        for cmd in ("03","07","0A","0101","0141"):
+            eligible={ecu for ecu,pids in known.items() if not cmd.startswith("01") or cmd[2:] in pids}
+            if cmd=="0A" and protocol in ("4","5"):
+                for ecu in known:health_rows[ecu][cmd]={"status":"not_applicable_protocol"}
+                continue
+            for ecu in known:health_rows[ecu][cmd]={"status":"not_observed" if ecu in eligible else "not_advertised"}
+            if not eligible:continue
+            for r in read(cmd):
+                ecu=r["ecu"]
+                if ecu not in known or r["status"]=="ok" and ecu not in eligible:raise ValueError("Unexpected status response source")
+                if ecu in eligible:health_rows[ecu][cmd]=r
+        for ecu,items in health_rows.items():
+            current=items["0141"]
+            baseline=items["0101"]
+            if current["status"]=="ok":
+                items["0141"]=obd_status.correlate_cycle(current,baseline)
     for pid in selected:
         key=f"{pid:02X}"
         if not any(key in v for v in known.values()):continue
@@ -124,17 +149,17 @@ def inventory(protocol,exchange,*,freeze=False,selected=(),cancelled=lambda:Fals
                 if r["status"]=="ok" and not frozen.get(ecu):coverage.append({"ecu":ecu,"service":2,"pid":key,"status":"freeze_dtc_unconfirmed"})
     return result()
 
-def capture(port,baud,path,protocol,*,freeze=False,selected=(),confirmed=False,factory=open_serial,cancelled=lambda:False,delay=time.sleep,kind="recorded"):
+def capture(port,baud,path,protocol,*,freeze=False,selected=(),health=False,confirmed=False,factory=open_serial,cancelled=lambda:False,delay=time.sleep,kind="recorded"):
     if confirmed is not True:raise ValueError("Confirm stationary vehicle")
     if kind not in ("recorded","simulation") or kind=="simulation" and factory is open_serial:raise ValueError("Invalid provenance")
     setup=unified_live.setup(protocol)
     selected=tuple(selected)
-    if type(freeze) is not bool or len(selected)>8 or len(set(selected))!=len(selected) or any(type(p) is not int or p not in NUMERIC for p in selected):raise ValueError("Invalid selection")
+    if type(freeze) is not bool or type(health) is not bool or len(selected)>8 or len(set(selected))!=len(selected) or any(type(p) is not int or p not in NUMERIC for p in selected):raise ValueError("Invalid selection")
     p=Path(path)
     if p.suffix.lower()!=".jsonl":raise ValueError("New JSONL required")
     with p.open("x",encoding="utf-8") as f:
         def log(**row):f.write(json.dumps(row,ensure_ascii=False,allow_nan=False)+"\n");f.flush()
-        log(event="scope",schema="jodiag.obd_extended_capture.v1",kind=kind,protocol=protocol,freeze=freeze,selected=list(selected))
+        log(event="scope",schema="jodiag.obd_extended_capture.v1",kind=kind,protocol=protocol,freeze=freeze,selected=list(selected),**({"health":True} if health else {}))
         if cancelled():return {"status":"cancelled"}
         with factory(port,baud) as t:
             status="interrupted"
@@ -160,7 +185,7 @@ def capture(port,baud,path,protocol,*,freeze=False,selected=(),confirmed=False,f
                         actual=elm_probe._exchange(t,"ATDPN");log(event="protocol_after_discovery",value=actual)
                         if actual!=protocol:raise ValueError("Protocol changed")
                     return raw
-                r=inventory(protocol,exchange,freeze=freeze,selected=selected,cancelled=cancelled)
+                r=inventory(protocol,exchange,freeze=freeze,selected=selected,health=health,cancelled=cancelled)
                 status="ok" if r["ecus"] else "no_discovery"
                 return {**r,"status":status,"kind":kind}
             except InterruptedError:
@@ -187,6 +212,6 @@ def replay(path):
             check=next(rest,None)
             if check!={"event":"protocol_after_discovery","value":h["protocol"]}:raise ValueError("Missing discovery protocol evidence")
         return r["raw"]
-    result=inventory(h["protocol"],exchange,freeze=h["freeze"],selected=h["selected"])
+    result=inventory(h["protocol"],exchange,freeze=h["freeze"],selected=h["selected"],health=h.get("health",False))
     if next(rest,None) is not None:raise ValueError("Unexpected extra recording")
     return {**result,"kind":"recorded","hardware_access":False,"vehicle_requests_sent":0}

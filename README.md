@@ -1450,3 +1450,22 @@ emissions-related responders, not a complete manufacturer ECU scan.
 Reference: https://x-engineer.org/obd-diagnostic-service-mode-02-request-powertrain-freeze-frame-data/
 and https://imatrixsys.com/tutorials/pages/OBD-01-fundamentals.html .
 Six protocol fixtures are simulated; hardware validation remains pending.
+
+### Emissions fault status and readiness
+
+The inventory dialog now offers a separate opt-in for Mode 03 (confirmed),
+07 (pending) and 0A (permanent, CAN only), and advertised Mode 01 PIDs 01
+and 41. The same read-only stationary session guards apply. Each discovered
+responder retains independent results, including missing and negative
+responses, which are never interpreted as an empty fault list.
+Readiness distinguishes spark and compression ignition; PID 41 enabled
+flags are not support flags and are correlated with PID 01 of the same ECU.
+Unmapped/reserved monitor bits are retained, not assigned a meaning.
+The monitor snapshot is not a pass/fail emissions inspection or proof of
+repair. This implementation deliberately rejects ambiguous repeated KWP
+responses; multi-message KWP DTC sets remain unqualified. Existing
+inventory captures remain readable without new requests; the optional
+health flag is recorded and replayed. Six additional simulated scenarios
+cover the fixed protocols 4–9. No hardware qualification is implied.
+References: https://icanhack.nl/knowledge-base/diagnostics/obd-ii/
+and https://www.dashlogic.com/docs/technical/obdii_pids .

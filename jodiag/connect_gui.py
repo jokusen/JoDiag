@@ -246,6 +246,7 @@ class ConnectDialog:
             if self.target.get().strip() or self.focused.get():raise ValueError("Inventur nutzt standardisierte funktionale OBD-Adressen; Zieladresse/Schnellmodus abwählen")
             if not messagebox.askyesno("OBD2-Inventur","Fahrzeug steht sicher, Zündung an, Motor aus, Adapter exklusiv verfügbar? Standardisierte Lesebefehle, keine Lösch- oder Codierfunktionen.",parent=self.window):return
             freeze=messagebox.askyesno("Freeze Frame","Gespeicherten Freeze Frame 00 zusätzlich lesen?",parent=self.window)
+            health=messagebox.askyesno("Fehlerstatus / Readiness","Bestätigte, ausstehende und (bei CAN) permanente Fehlercodes sowie Bereitschaftsmonitore zusätzlich lesen?",parent=self.window)
             selected=tuple(int(c[2:],16) for c,v in self.pids.items() if v.get() and int(c[2:],16) in obd_extended.NUMERIC)
             # Default set includes some new, higher-page PIDs.
             if not selected:selected=(0x05,0x0C,0x10,0x2F,0x42,0x46,0x5C,0x5E)
@@ -258,7 +259,7 @@ class ConnectDialog:
             if not path:return
             if Path(path).exists():raise ValueError("Neue Datei auswählen")
             self.log_path=None
-            self.start(lambda:obd_extended.capture(port,baud,path,protocol,freeze=freeze,selected=selected,confirmed=True,cancelled=self.stop_event.is_set),True)
+            self.start(lambda:obd_extended.capture(port,baud,path,protocol,freeze=freeze,selected=selected,health=health,confirmed=True,cancelled=self.stop_event.is_set),True)
         except Exception as exc:self.status.set(str(exc))
 
     def stop(self):
