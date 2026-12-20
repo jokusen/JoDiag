@@ -1433,3 +1433,20 @@ their original source locators. It does not reconstruct schematic topology.
 The existing Renault KWP exact-identity read runner now checks adapter voltage
 before and after setup, fixed protocol, and a quiet interval before FastInit.
 No new OEM command or address is enabled by these checks.
+
+### Extended standard OBD2 inventory
+
+The serial connection dialog offers a separate OBD2 inventory with bounded
+Mode 01 bitmap pages 00–E0 and optional Mode 02 freeze frame 00. Every page
+is requested only if a responding ECU advertised the continuation bit.
+Live and freeze PID maps remain separate, as do missing or negative replies
+and actual observations. Up to eight numeric PIDs can be explicitly selected
+from 25 supported numeric definitions (including twelve new definitions).
+The snapshot reader rechecks the raw recorded request sequence, voltage
+evidence and protocol, and rejects incomplete or simulation recordings.
+The automatic identification result also shows advertised first-page PIDs
+by responding address without additional requests. These are standard
+emissions-related responders, not a complete manufacturer ECU scan.
+Reference: https://x-engineer.org/obd-diagnostic-service-mode-02-request-powertrain-freeze-frame-data/
+and https://imatrixsys.com/tutorials/pages/OBD-01-fundamentals.html .
+Six protocol fixtures are simulated; hardware validation remains pending.

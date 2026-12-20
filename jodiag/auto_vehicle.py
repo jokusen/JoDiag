@@ -34,7 +34,7 @@ def can_frames(raw,protocol):
         frames.append({"id":ident,"data":" ".join(parts[1:])})
     return frames,status
 
-def discover(raw,protocol):
+def discover_records(raw,protocol):
     if protocol in ("4","5"):
         a,status=lines(raw)
         if status:return []
@@ -43,7 +43,11 @@ def discover(raw,protocol):
         f,status=can_frames(raw,protocol)
         if status:return []
         r=decode("0100",f)
-    return sorted({x["ecu"] for x in r if x["status"]=="ok"})
+    if len({x["ecu"] for x in r})!=len(r):raise ValueError("Duplicate discovery response")
+    return [x for x in r if x["status"]=="ok"]
+
+def discover(raw,protocol):
+    return sorted(x["ecu"] for x in discover_records(raw,protocol))
 
 def parse_vin(raw,protocol):
     if protocol not in PROTOCOLS:raise ValueError("Nicht unterstütztes Protokoll")
@@ -108,7 +112,9 @@ def identify(port,baud,*,confirmed=False,factory=open_serial,cancelled=lambda:Fa
             if p.startswith("A"):p=p[1:]
             if p not in PROTOCOLS:return {**result,"status":"protocol_unsupported","protocol_number":p}
             result["protocol"]=PROTOCOLS[p];result["protocol_number"]=p
-            result["ecus"]=discover(raw,p)
+            discovery=discover_records(raw,p)
+            result["ecus"]=sorted(x["ecu"] for x in discovery)
+            result["standard_obd_responders"]=[{"address":x["ecu"],"advertised_pids_01_20":x["supported"],"manufacturer_identity_verified":False} for x in sorted(discovery,key=lambda x:x["ecu"])]
             if not result["ecus"]:return {**result,"status":"protocol_unavailable"}
             if cancelled():return {**result,"status":"cancelled"}
             notify("Fahrgestellnummer wird gelesen …")

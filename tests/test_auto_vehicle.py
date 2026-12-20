@@ -20,6 +20,7 @@ class AutoTests(unittest.TestCase):
             t=SimTransport(replies(p));r=a.identify("SIM",0,confirmed=True,factory=lambda *args:t)
             self.assertEqual(r["vin"],VIN);self.assertEqual(r["vehicle_requests_sent"],2)
             self.assertEqual(t.commands[-1],"ATPC");self.assertTrue(t.closed)
+            self.assertTrue(r["standard_obd_responders"]);self.assertIn("0C",r["standard_obd_responders"][0]["advertised_pids_01_20"])
             self.assertEqual(a.match_vehicle(r,[{"id":"demo","vin":VIN}])["status"],"local_match")
     def test_conflict_and_missing(self):
         r=a.parse_vin(can_vin()+"\n"+can_vin("VF1ABCDEF12345679","7E9"),"6")
