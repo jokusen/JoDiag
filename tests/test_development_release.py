@@ -23,3 +23,12 @@ class ReleaseTests(unittest.TestCase):
     def test_probe_failure(self):
         with patch.object(release,"OWNER",Path(".")),patch.object(release.subprocess,"run",side_effect=OSError("test")):
             self.assertFalse(release.readiness()["ready"])
+    def test_native_health_does_not_replace_receipt(self):
+        data={"host_receipt_available":False,"resource":{"reasons":[]},"installed_regression_profile":"jodiag-offline-development-v1",
+              "pinned_launcher_verified":True,"kernel_qualification":{"qualified_window":True,"error_count":0}}
+        with patch.object(release,"OWNER",Path(".")),patch.object(release.subprocess,"run",return_value=subprocess.CompletedProcess([],0,json.dumps(data),"")):
+            r=release.readiness()
+        self.assertIn("INDEPENDENT_HOST_RECEIPT_MISSING",r["blockers"])
+        self.assertNotIn("PINNED_LAUNCHER_UNVERIFIED",r["blockers"])
+        self.assertNotIn("KERNEL_QUALIFICATION_UNVERIFIED",r["blockers"])
+        self.assertFalse(r["ready"])

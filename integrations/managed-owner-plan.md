@@ -55,3 +55,33 @@ from mobile/GitHub queue requests.
 
 JoDiag's local manual development tests remain independent of this
 production admission decision.
+
+## 2026-12-20 follow-up
+
+The generic systemd user-unit trial failed before Python at CAPABILITIES
+(the journal reports failure to drop capabilities). The installed
+root-pinned native launcher passed its read-only custody check and the
+existing managed owner's inert held-probe diagnostic on the exact
+reviewed JoTasks pilot snapshot. Its independent observer verified
+separate namespaces, mount allowlist, private devices, no effective
+privileges, read-only source, resource bounds and cleanup. This is
+not the real JoDiag workload, a prelaunch certificate or a grant.
+
+The current installed kernel monitor passed the pinned finite-window
+reader with zero relevant classified errors. The passive host review
+still requires independent rescue clearance for the legacy scope.
+The distinct scoped issuer/collector and a dedicated JoDiag scope
+remain unqualified for unattended production. No live configuration,
+receipt, approval, service or schedule was changed.
+
+The new jodiag.development_handoff module implements a local fixture
+of the owner/worker data contract. The owner selects seeds and retains
+the exact request, source fingerprint and prior database report state;
+the worker returns only synthetic rows, without a database path or
+commands. The owner-side fixture importer rejects changed scope,
+missing/reordered cases, unknown checks, stale selections and replay.
+It uses one SQLite transaction. Matching fields are not proof that
+the worker executed correctly. Production must integrate independently
+verified containment, cleanup, durable job identity and custody before
+import. Other projects need separately reviewed fixed adapters; do
+not treat this as an arbitrary command interface.
