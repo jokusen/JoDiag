@@ -25,5 +25,104 @@
     "origin": "https://raw.githubusercontent.com/OBDb/SAEJ1979/8d89d2f648d95a7ffc24d590ba15c3d71f0d14a6/signalsets/v3/default.json",
     "sha256": "f348b155f222becf5a718358abb08304f45430a74e6937c4a80e21d5ff51b8f7",
     "license_note": "OBDb SAEJ1979: CC BY-SA 4.0; credit OBDb (https://github.com/OBDb). Not a vehicle-specific profile."
+  },
+  {
+    "id": "obdb_volkswagen_golf_default",
+    "kind": "obdb_signalset_v3",
+    "scope": "volkswagen_golf_default_unresolved",
+    "revision": "0d41e3ca3602921eb8c5bbb64bab092d3d4686ad",
+    "origin": "https://raw.githubusercontent.com/OBDb/Volkswagen-Golf/0d41e3ca3602921eb8c5bbb64bab092d3d4686ad/signalsets/v3/default.json",
+    "sha256": "b6dc6286b590b6bee9bb0a1e82456006f2b3ecb020331d63562fd49085960676",
+    "license_note": "OBDb Volkswagen-Golf: CC BY-SA 4.0; credit OBDb (https://github.com/OBDb). Default candidate; exact model year and ECU variant unconfirmed. Contact OBDb before launching a product using its data."
+  },
+  {
+    "id": "obdb_ford_fiesta_default",
+    "kind": "obdb_signalset_v3",
+    "scope": "ford_fiesta_default_unresolved",
+    "revision": "c8cc7921c12fe9e4b3ff9e323704eba65b363795",
+    "origin": "https://raw.githubusercontent.com/OBDb/Ford-Fiesta/c8cc7921c12fe9e4b3ff9e323704eba65b363795/signalsets/v3/default.json",
+    "sha256": "0b5892852ca466acde275d2725a83bd4375cfca749aa4bba553f3a716112539e",
+    "license_note": "OBDb Ford-Fiesta: CC BY-SA 4.0; credit OBDb (https://github.com/OBDb). Default candidate; exact model year and ECU variant unconfirmed. Contact OBDb before launching a product using its data."
+  },
+  {
+    "id": "obdb_ford_ranger_default",
+    "kind": "obdb_signalset_v3",
+    "scope": "ford_ranger_default_unresolved",
+    "revision": "0b6fdaf482a018f83ab95f041f0de89bfa604497",
+    "origin": "https://raw.githubusercontent.com/OBDb/Ford-Ranger/0b6fdaf482a018f83ab95f041f0de89bfa604497/signalsets/v3/default.json",
+    "sha256": "db958e2e7f7e4f4b6ed631968ed89d47d51d1b2a253b4efacb2112615a8545ee",
+    "license_note": "OBDb Ford-Ranger: CC BY-SA 4.0; credit OBDb (https://github.com/OBDb). Default candidate; exact model year and ECU variant unconfirmed. Contact OBDb before launching a product using its data."
+  },
+  {
+    "id": "obdb_bmw_3_series_default",
+    "kind": "obdb_signalset_v3",
+    "scope": "bmw_3_series_default_unresolved",
+    "revision": "ccf0d5ab44519152fbf052492419d4efee2cf4f8",
+    "origin": "https://raw.githubusercontent.com/OBDb/BMW-3-Series/ccf0d5ab44519152fbf052492419d4efee2cf4f8/signalsets/v3/default.json",
+    "sha256": "7c6c9727c0114a5a2837d3509fbb0ab04f6263841aaff68f9d42debbc93d91ef",
+    "license_note": "OBDb BMW-3-Series: CC BY-SA 4.0; credit OBDb (https://github.com/OBDb). Default candidate; exact model year and ECU variant unconfirmed. Contact OBDb before launching a product using its data."
+  },
+  {
+    "id": "obdb_mercedes_benz_e_class_default",
+    "kind": "obdb_signalset_v3",
+    "scope": "mercedes_benz_e_class_default_unresolved",
+    "revision": "77f95ce8a1df530c5805dab1f9ae8ffd014a6c2b",
+    "origin": "https://raw.githubusercontent.com/OBDb/Mercedes-Benz-E-Class/77f95ce8a1df530c5805dab1f9ae8ffd014a6c2b/signalsets/v3/default.json",
+    "sha256": "b07e062a90c910a442c02f015008b43edfbd973aa2643b050d78500d04e676c4",
+    "license_note": "OBDb Mercedes-Benz-E-Class: CC BY-SA 4.0; credit OBDb (https://github.com/OBDb). Default candidate; exact model year and ECU variant unconfirmed. Contact OBDb before launching a product using its data."
+  },
+  {
+    "id": "obdb_mercedes_benz_c_class_default",
+    "kind": "obdb_signalset_v3",
+    "scope": "mercedes_benz_c_class_default_unresolved",
+    "revision": "edbbfe9ede06d5eee404d8ac3b57c7bcb9ce81e7",
+    "origin": "https://raw.githubusercontent.com/OBDb/Mercedes-Benz-C-Class/edbbfe9ede06d5eee404d8ac3b57c7bcb9ce81e7/signalsets/v3/default.json",
+    "sha256": "7823218ec626b8265bea99ae57b85efbf703c564328755a57fe9646f8e280e10",
+    "license_note": "OBDb Mercedes-Benz-C-Class: CC BY-SA 4.0; credit OBDb (https://github.com/OBDb). Default candidate; exact model year and ECU variant unconfirmed. Contact OBDb before launching a product using its data."
+  },
+  {
+    "id": "obdb_jeep_cherokee_default",
+    "kind": "obdb_signalset_v3",
+    "scope": "jeep_cherokee_default_unresolved",
+    "revision": "057cf32ef47d106d936aab041cb9e3ee1a5e34c3",
+    "origin": "https://raw.githubusercontent.com/OBDb/Jeep-Cherokee/057cf32ef47d106d936aab041cb9e3ee1a5e34c3/signalsets/v3/default.json",
+    "sha256": "b4cd69380501640c07b3c79c9775773179b92298dca8f2fa5f132e30f0b94174",
+    "license_note": "OBDb Jeep-Cherokee: CC BY-SA 4.0; credit OBDb (https://github.com/OBDb). Default candidate; exact model year and ECU variant unconfirmed. Contact OBDb before launching a product using its data."
+  },
+  {
+    "id": "obdb_toyota_corolla_default",
+    "kind": "obdb_signalset_v3",
+    "scope": "toyota_corolla_default_unresolved",
+    "revision": "5432cd783eca22bfd086e02b38fd024fd2b0801d",
+    "origin": "https://raw.githubusercontent.com/OBDb/Toyota-Corolla/5432cd783eca22bfd086e02b38fd024fd2b0801d/signalsets/v3/default.json",
+    "sha256": "3ba08361f348c671356bf3adfda90961aab5c6579556278feb111c8e578e5c2b",
+    "license_note": "OBDb Toyota-Corolla: CC BY-SA 4.0; credit OBDb (https://github.com/OBDb). Default candidate; exact model year and ECU variant unconfirmed. Contact OBDb before launching a product using its data."
+  },
+  {
+    "id": "obdb_nissan_leaf_default",
+    "kind": "obdb_signalset_v3",
+    "scope": "nissan_leaf_default_unresolved",
+    "revision": "c1cbc67484fd9ed372a89a27b08477a28ac42e2a",
+    "origin": "https://raw.githubusercontent.com/OBDb/Nissan-Leaf/c1cbc67484fd9ed372a89a27b08477a28ac42e2a/signalsets/v3/default.json",
+    "sha256": "004b3a4b866cf7d29dfe59685a903600d4d400be91d68d6e00f46417aa06b9e1",
+    "license_note": "OBDb Nissan-Leaf: CC BY-SA 4.0; credit OBDb (https://github.com/OBDb). Default candidate; exact model year and ECU variant unconfirmed. Contact OBDb before launching a product using its data."
+  },
+  {
+    "id": "obdb_honda_civic_default",
+    "kind": "obdb_signalset_v3",
+    "scope": "honda_civic_default_unresolved",
+    "revision": "590ddbf3c8fe0f58f1ad75ad77d03067072c8447",
+    "origin": "https://raw.githubusercontent.com/OBDb/Honda-Civic/590ddbf3c8fe0f58f1ad75ad77d03067072c8447/signalsets/v3/default.json",
+    "sha256": "f8bd00b0017c6af3d54753da75b8a99f10c6210258a4b2abd71c9a588af3855c",
+    "license_note": "OBDb Honda-Civic: CC BY-SA 4.0; credit OBDb (https://github.com/OBDb). Default candidate; exact model year and ECU variant unconfirmed. Contact OBDb before launching a product using its data."
+  },
+  {
+    "id": "obdb_hyundai_ioniq_5_default",
+    "kind": "obdb_signalset_v3",
+    "scope": "hyundai_ioniq_5_default_unresolved",
+    "revision": "56bdbab08b7bc13fd122e39eb96aec0bec208e9e",
+    "origin": "https://raw.githubusercontent.com/OBDb/Hyundai-Ioniq-5/56bdbab08b7bc13fd122e39eb96aec0bec208e9e/signalsets/v3/default.json",
+    "sha256": "dda329537ea7c89552ef5c9a3a04fcc7b09ffe498348d3ada5e941e03838ca35",
+    "license_note": "OBDb Hyundai-Ioniq-5: CC BY-SA 4.0; credit OBDb (https://github.com/OBDb). Default candidate; exact model year and ECU variant unconfirmed. Contact OBDb before launching a product using its data."
   }
 ]

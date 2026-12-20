@@ -50,6 +50,10 @@ class CatalogTests(unittest.TestCase):
     def test_pinned_reference_rejects_changed_file(self):
         p=self.root/"other.csv"
         p.write_text("Synthetic,1,V,772,752,ECU,-,,50c0,0\n")
-        self.assertEqual(len(c.references()),3)
+        refs=c.references()
+        ids={r["id"] for r in refs}
+        self.assertEqual(len(ids),len(refs))
+        self.assertTrue({"canze_zoe_phase1","obdb_zoe_default","obdb_sae_j1979","obdb_bmw_3_series_default","obdb_ford_fiesta_default","obdb_volkswagen_golf_default"}<=ids)
+        self.assertTrue(all(len(r["sha256"])==64 and r["revision"] in r["origin"] for r in refs))
         with self.assertRaises(ValueError):c.load_reference(p,"canze_zoe_phase1")
         with self.assertRaises(ValueError):c.load_reference(p,"unknown")

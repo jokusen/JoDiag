@@ -1340,3 +1340,17 @@ reopens pinned CanZE and OBDb source files by content hash, keeping their
 scope, revision and license notes separate from historical observations.
 Reference availability is shown per computer; matching metadata is not
 verified compatibility or a grant to transmit.
+
+### Multi-brand reference expansion and fleet reconciliation
+
+The pinned reference catalog includes additional OBDb defaults for Volkswagen,
+Ford, BMW, Mercedes-Benz, Jeep, Toyota, Nissan, Honda and Hyundai. Defaults
+remain unresolved vehicle-generation candidates. Files without supported
+ordinary CAN address pairs are explicitly reported rather than mapped by
+assumption. Source licenses and pinned revisions are retained; the external
+source data stays local. OBDb asks products using its data to contact the
+project before launch. The fleet merge helper preserves more specific names,
+conservative confidence and the union of existing diagnostic backends; other
+nonempty field conflicts block reconciliation. Existing explicit FIN links can
+be merged only without collisions. Checked replacement retains the original
+file and requires its reviewed fingerprint. No historical FIN enrollment.

@@ -78,7 +78,8 @@ def reference_overview(folder=None):
         if files:
             try:
                 cat=ecu_catalog.load_reference(files[0],ref["id"])
-                row.update(status="pinned_source_parsed",entry_count=len(cat["entries"]),
+                row.update(status="pinned_source_parsed" if cat["entries"] else "pinned_source_no_supported_pairs",entry_count=len(cat["entries"]),
+                           unresolved_count=len(cat.get("unresolved_address_metadata",[])),
                            source_files=[f.name for f in files],skipped=cat["skipped"])
             except (ValueError,OSError) as exc:row.update(status="source_review_required",error=str(exc))
         rows.append(row)
