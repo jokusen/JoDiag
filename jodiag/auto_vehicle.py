@@ -134,7 +134,12 @@ def match_vehicle(result,vehicles,registry=None):
     if not valid_vin(v):raise ValueError("Ungültige FIN")
     ids=set((registry or {}).get(v,[]))
     matches=[r for r in vehicles if r.get("vin")==v or r["id"] in ids]
-    if len(matches)==1:return {"status":"local_match","vehicle":matches[0]}
+    if len(matches)==1:
+        row=matches[0]
+        known={key for key,linked in (registry or {}).items() if row["id"] in linked}
+        if row.get("vin"):known.add(row["vin"])
+        if known!={v}:return {"status":"local_registry_conflict","vehicle":None}
+        return {"status":"local_match","vehicle":row}
     return {"status":"ambiguous" if matches else "unknown_vin","vehicle":None,"wmi":v[:3]}
 
 def ports():

@@ -32,7 +32,7 @@ from .ui_results import ResultView
 from . import obd_workbench
 from .obd_workbench_gui import WorkbenchDialog
 from .manufacturer_workbench_gui import ManufacturerDialog
-from . import oem_recordings,ev_workshop,rdks_history
+from . import oem_recordings,ev_workshop,rdks_history,workshop_flow
 from .auto_vehicle_gui import AutoDialog
 from . import auto_vehicle, vin_links, icarsoft_history, icarsoft_vin_evidence, icarsoft_scn, ecu_catalog, obdb_decode, scan_plan, virtual_scan, dynamic_lab, hypothesis_lab, knowledge_store, document_review, knowledge_bridge, compatibility, icarsoft_import, diagnostic_store, diagnostic_context, recorded_replay, function_registry, fault_reasoning, repair_learning, obd_extended
 
@@ -107,7 +107,7 @@ class App:
                 self.actions[label]=button;self.action_pages[label]=name
         buttons("Start",[
             ("Fahrzeug automatisch erkennen",self.auto_identify),("Aufzeichnung öffnen",self.recording),("Geführten Prüfplan erstellen",self.guided_diagnosis),
-            ("Neuen Werkstattauftrag anlegen",self.workshop_create),("Messwerte ansehen",self.multi_chart),
+            ("Neuen Werkstattauftrag anlegen",self.workshop_create),("Integrierter Diagnoseablauf",self.workshop_flow_open),("Messwerte ansehen",self.multi_chart),
             ("Diagnosewissen ansehen",self.diagnostic_knowledge),("Offline-Simulation starten",self.simulate)])
         buttons("Diagnose",[
             ("Verbinden / prüfen",self.connect),("OBD-Protokoll importieren",self.obd),("OBD2-Inventur öffnen",self.obd_inventory_open),("OBD2-Diagnoseübersicht",self.obd_workbench_open),("Live-Aufzeichnung öffnen",self.recording),
@@ -664,6 +664,29 @@ class App:
                 else:result["comparison_note"]="Letzte zwei Berichte haben unterschiedliche Quelltypen."
             return result
         self.safe(run)
+    def workshop_flow_open(self):
+        i=self.vehicle.current()
+        if i<0:messagebox.showinfo("JoDiag","Zuerst Fahrzeug auswählen.");return
+        p=filedialog.askopenfilename(title="Aktuelle private Werkstattakte",filetypes=[("JSON","*.json")])
+        if not p:return
+        def run():
+            case=workshop.load(p)
+            inv=filedialog.askopenfilename(title="Optional: abgeschlossene OBD2-Inventur",filetypes=[("JSONL","*.jsonl")])
+            oem=filedialog.askopenfilenames(title="Optional: OEM-Transaktionsaufzeichnungen",filetypes=[("JSON","*.json")])
+            measures=filedialog.askopenfilenames(title="Optional: JoMeasure-Messaufzeichnungen",filetypes=[("JSON","*.json")])
+            if not messagebox.askyesno("Zuordnung","Alle ausgewählten Quellen gehören zum ausgewählten Fahrzeug und Auftrag? Simulationen bleiben separat.",parent=self.root):return {"status":"cancelled"}
+            self.obd_data=None;self.obd_source=None;self.series=[]
+            args=dict(inventory_path=inv or None,measurement_paths=measures,oem_paths=oem,historical_store=diagnostic_store.path(),registry=vin_links.load(),repair_folder=default_path().parent/"repair-learning",ddt_paths=self.paths if self.vehicles[i].get("project") else (),confirmed=True)
+            result=workshop_flow.build(self.vehicles[i],case,default_path().parent/"reference-sources",**args)
+            if (inv or measures or oem) and messagebox.askyesno("Werkstattakte","Quellen als neue Belege in einer zusätzlichen Aktenrevision speichern?",parent=self.root):
+                note=simpledialog.askstring("Zuordnung","Messaufbau, Betriebszustand und Zuordnung der Belege beschreiben",parent=self.root)
+                if note:
+                    revised=workshop_flow.attach_selected(case,inventory_path=inv or None,measurement_paths=measures,oem_paths=oem,note=note,confirmed=True)
+                    if revised!=case:
+                        self.workshop_save(revised)
+                        result=workshop_flow.build(self.vehicles[i],revised,default_path().parent/"reference-sources",**args)
+            return result
+        self.safe(run)
     def workshop_create(self):
         try:
             i=self.vehicle.current()
@@ -812,6 +835,7 @@ class App:
             else:self.fields["Projekt"].delete(0,"end")
             result={**result,"Lokale Zuordnung":match,"Hinweis":"FIN aus Steuergerät; Modell nur aus bestätigter lokaler Zuordnung. Kein vollständiger Steuergerätescan, keine Cloud-Abfrage."}
             identity_rows={r["ecu"]:r for r in result.get("fallback_results",[])}
+            result["Diagnosewege"]=workshop_flow.identified(result,self.vehicles,vin_links.load(),default_path().parent/"reference-sources")
             result["Steuergeräteübersicht"]=[{"Adresse":a,"Kommunikation":"Standard-OBD bestätigt" if a in result.get("ecus",[]) else "Gezielte Renault-Antwort bestätigt",
                 "Identifikationskennungen":identity_rows.get(a,{}).get("identifiers"),
                 "FIN-Prüfung":identity_rows.get(a,{}).get("status","nicht separat geprüft"),

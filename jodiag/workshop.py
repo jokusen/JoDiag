@@ -72,6 +72,10 @@ def validate(case):
                 raise ValueError("Invalid measurement evidence")
             text(e["file"],"measurement file",255)
             if e.get("calibration_independently_verified") is not False:raise ValueError("Unverified calibration")
+        elif kind=="diagnostic_inventory":
+            if e.get("recording_kind") not in ("recorded","simulation") or e.get("format") not in ("obd_inventory","oem_recording") or not isinstance(e.get("sha256"),str) or len(e["sha256"])!=64 or any(c not in "0123456789abcdef" for c in e["sha256"]):
+                raise ValueError("Invalid diagnostic inventory link")
+            text(e["file"],"inventory file",255)
         elif kind=="candidate_analysis":
             if e.get("evidence_scope")!="offline_candidate_only" or not isinstance(e.get("sha256"),str) or len(e["sha256"])!=64 or any(c not in "0123456789abcdef" for c in e["sha256"]):
                 raise ValueError("Invalid candidate evidence")
@@ -122,6 +126,18 @@ def attach_measurement(case,path,note,*,confirmed=False):
         "measurement_kind":r["analysis"]["kind"],"calibration_status":r["analysis"]["calibration_status"],
         "calibration_independently_verified":False,"note":text(note,"measurement conditions")})
 
+def attach_inventory(case,path,format,note,*,confirmed=False):
+    if confirmed is not True:raise ValueError("Confirm recording association")
+    validate(case);p=Path(path)
+    if p.is_symlink():raise ValueError("Invalid inventory file")
+    from . import obd_workbench,oem_recordings
+    if format=="obd_inventory":r=obd_workbench.load(p)
+    elif format=="oem_recording":r=oem_recordings.load(p)
+    else:raise ValueError("Unknown inventory format")
+    sha=r["source_sha256"]
+    if any(e.get("sha256")==sha for e in case["events"]):raise ValueError("Evidence already attached")
+    return append(case,{"kind":"diagnostic_inventory","format":format,"recording_kind":r["kind"],"sha256":sha,"file":p.name,"note":text(note,"association note")})
+
 def status(case):
     validate(case)
     latest={}
@@ -133,6 +149,7 @@ def status(case):
             "report_links":[e for e in case["events"] if e["kind"]=="report"],
             "candidate_links":[e for e in case["events"] if e["kind"]=="candidate_analysis"],
             "measurement_links":[e for e in case["events"] if e["kind"]=="measurement_evidence"],
+            "inventory_links":[e for e in case["events"] if e["kind"]=="diagnostic_inventory"],
             "repair_verified":False,"note":"Inspection documentation only; completed checks are not certification."}
 
 def load(path):

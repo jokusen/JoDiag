@@ -1558,3 +1558,21 @@ wheel or vehicle assignment, no programming. Seven new simulated
 QualityLab cases exercise these offline paths.
 Protocol references: https://uds.readthedocs.io/en/stable/pages/knowledge_base/service.html
 and https://docs.kernel.org/6.15/networking/iso15765-2.html .
+
+### Integrated workshop flow
+
+Start / Integrierter Diagnoseablauf combines a selected local vehicle,
+existing workshop case, optional completed OBD inventory, OEM transaction
+recordings, JoMeasure interchange files and optional DDT project indexes.
+Local FIN matches suggest backend and pinned reference candidates only;
+conflicting local FIN links block identification. Historical iCarsoft
+groups are included only through existing matching local identities;
+previous repairs remain scoped by vehicle, ECU and code, and their
+originals are not automatically reverified. A prioritized review queue
+retains missing responses, simulation provenance and missing evidence.
+The operator can save selected recordings and measurements as hash-linked
+evidence in a new case revision, without overwriting the original.
+JoMeasure support uses the proposed jodiag.measure.v1 exchange format;
+no physical instrument or native export integration is claimed.
+Six synthetic end-to-end scenarios test the offline workflow.
+No automatic OEM scans, repair verdicts or vehicle requests are added.
