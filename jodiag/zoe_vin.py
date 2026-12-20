@@ -54,16 +54,20 @@ def definition(path):
 
 def prepare(source,scn,history):
     ref=icarsoft_history.load(history)
-    if ref["brand_raw"].upper()!="RENAULT" or not ref.get("filename_vin_consistent"):raise ValueError("Reference report unconfirmed")
+    # The observed Renault history package uses a numeric brand token;
+    # the SCN header independently requires Brand:RENAULT.
+    if ref["brand_raw"].strip().upper()!="0X1C" or not ref.get("filename_vin_consistent") or not ref["count_matches"] or not auto_vehicle.valid_vin(ref["vin"]):
+        raise ValueError("Reference report unconfirmed")
     if Path(scn).stat().st_size>icarsoft_scn.MAX_BYTES:raise ValueError("SCN too large")
-    raw=Path(scn).read_bytes();_,rows=icarsoft_scn.records(raw)
+    raw=Path(scn).read_bytes();meta,rows=icarsoft_scn.records(raw)
+    if meta.get("Brand")!="RENAULT":raise ValueError("Renault SCN reference required")
     ids=[];vins=[]
     for q,a in zip(rows,rows[1:]):
         if q[3][6]!=0x51 or a[3][6]!=0x52:continue
         _,qt,x=icarsoft_scn.embedded(q,False);_,at,y=icarsoft_scn.embedded(a,True)
         if qt!=at or qt!="can_record_candidate" or x["address"]!="745" or y["address"]!="765":continue
-        if x["payload"]==b"\x21\x80":ids.append(identity(y["payload"]))
-        if x["payload"]==b"\x21\x81":vins.append(vin(y["payload"]))
+        if x["payload"]==b"\x21\x80" and y["payload"][:2]==b"\x61\x80":ids.append(identity(y["payload"]))
+        if x["payload"]==b"\x21\x81" and y["payload"][:2]==b"\x61\x81":vins.append(vin(y["payload"]))
     if not ids or any(i!=IDS for i in ids) or not vins or any(v!=ref["vin"] for v in vins):raise ValueError("Historical UCH evidence mismatch")
     return {"schema":"jodiag.zoe_uch_vin.v1","source":str(Path(source).resolve()),"definition_sha256":definition(source),
             "scn":str(Path(scn).resolve()),"scn_sha256":hashlib.sha256(raw).hexdigest(),

@@ -34,3 +34,21 @@ class ZoeTests(unittest.TestCase):
         self.assertEqual(r["status"],"session_close_failed");self.assertIsNone(r["vin"])
     def test_crc(self):
         with self.assertRaises(ValueError):z.vin(b"\x61\x81"+VIN.encode()+b"\x00\x00")
+    def test_prepare_numeric_brand_and_pinned_evidence(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from test_icarsoft_history import SAMPLE,encoded
+        from test_icarsoft_scn import HEADER,tx,can
+        ident=bytearray(26);ident[:2]=b"\x61\x80";ident[7]=4;ident[8:11]=b"001";ident[16:20]=bytes.fromhex("140E2300")
+        payload=b"\x61\x81"+VIN.encode()+renault_vin.crc(VIN.encode())
+        scn=HEADER+tx(1,0x51,can(0,0x745,b"\x21\x80"))+tx(2,0x52,can(8,0x765,bytes(ident),True))+tx(3,0x51,can(0,0x745,b"\x21\x81"))+tx(4,0x52,can(8,0x765,payload,True))
+        with TemporaryDirectory() as td,patch.object(z,"definition",return_value="a"*64):
+            p=Path(td);a=p/"test.bin";a.write_bytes(scn)
+            b=p/("20261219120000_"+VIN+"_SYNTHETIC.log")
+            b.write_bytes(encoded(SAMPLE.replace("Brand=0x00","Brand=0x1C")))
+            profile=z.prepare(p/"db.zip",a,b)
+            self.assertEqual(z.validate(profile),VIN)
+            b.write_bytes(encoded(SAMPLE.replace("Brand=0x00","Brand=0x1C").replace("DtcCount=1","DtcCount=2")))
+            with self.assertRaises(ValueError):z.prepare(p/"db.zip",a,b)
+            b.write_bytes(encoded(SAMPLE))
+            with self.assertRaises(ValueError):z.prepare(p/"db.zip",a,b)
