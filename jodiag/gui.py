@@ -31,6 +31,7 @@ from . import ui_style
 from .ui_results import ResultView
 from . import obd_workbench
 from .obd_workbench_gui import WorkbenchDialog
+from .manufacturer_workbench_gui import ManufacturerDialog
 from .auto_vehicle_gui import AutoDialog
 from . import auto_vehicle, vin_links, icarsoft_history, icarsoft_vin_evidence, icarsoft_scn, ecu_catalog, obdb_decode, scan_plan, virtual_scan, dynamic_lab, hypothesis_lab, knowledge_store, document_review, knowledge_bridge, compatibility, icarsoft_import, diagnostic_store, diagnostic_context, recorded_replay, function_registry, fault_reasoning, repair_learning, obd_extended
 
@@ -119,7 +120,7 @@ class App:
             ("Datensatz vereinheitlichen",self.dataset_convert),("Datensatz öffnen",self.dataset_open),
             ("Datensatz-Regelprüfung",self.dataset_check),("OBD + Messgerät vergleichen",self.compare_measurement)])
         buttons("Werkstatt",[
-            ("iCarsoft-Bericht importieren",self.icarsoft_history_open),("iCarsoft Mehrmarken-Historie",self.icarsoft_batch_open),("Diagnosewissen aktualisieren",self.diagnostic_store_import),("Historische Fehlercodes suchen",self.diagnostic_store_search),("Historische Fehlerbefunde prüfen",self.historical_fault_review),("Diagnoseberichte zuordnen",self.diagnostic_assignments),("Diagnosequellen im Überblick",self.diagnostic_sources),("Steuergeräte und Funktionen",self.function_registry_open),("Aufzeichnungen automatisch prüfen",self.recording_quality_open),("iCarsoft Messwert-/Diagnoseexport",self.icarsoft_export_open),("iCarsoft-Berichte vergleichen",self.icarsoft_compare),("iCarsoft FIN-Protokoll prüfen",self.icarsoft_vin_review),("iCarsoft SCN-Kommunikation untersuchen",self.icarsoft_scn_open),("Werkstattakte anlegen",self.workshop_create),("Werkstattakte bearbeiten",self.workshop_edit),("Reparaturergebnis auswerten",self.repair_learning_open),("Reparaturerfahrungen suchen",self.repair_learning_search),("Geprüfte Dokumentreferenzen",self.repair_document_context),("Vorher / Nachher",self.workshop_compare),
+            ("iCarsoft-Bericht importieren",self.icarsoft_history_open),("iCarsoft Mehrmarken-Historie",self.icarsoft_batch_open),("Diagnosewissen aktualisieren",self.diagnostic_store_import),("Historische Fehlercodes suchen",self.diagnostic_store_search),("Historische Fehlerbefunde prüfen",self.historical_fault_review),("Diagnoseberichte zuordnen",self.diagnostic_assignments),("Diagnosequellen im Überblick",self.diagnostic_sources),("Steuergeräte und Funktionen",self.function_registry_open),("Herstellerdiagnose – Quellenübersicht",self.manufacturer_workbench_open),("Aufzeichnungen automatisch prüfen",self.recording_quality_open),("iCarsoft Messwert-/Diagnoseexport",self.icarsoft_export_open),("iCarsoft-Berichte vergleichen",self.icarsoft_compare),("iCarsoft FIN-Protokoll prüfen",self.icarsoft_vin_review),("iCarsoft SCN-Kommunikation untersuchen",self.icarsoft_scn_open),("Werkstattakte anlegen",self.workshop_create),("Werkstattakte bearbeiten",self.workshop_edit),("Reparaturergebnis auswerten",self.repair_learning_open),("Reparaturerfahrungen suchen",self.repair_learning_search),("Geprüfte Dokumentreferenzen",self.repair_document_context),("Vorher / Nachher",self.workshop_compare),
             ("Diagnosebericht speichern",self.save_diagnostic_report),("Diagnosehistorie",self.history),("Bericht druckbar exportieren",self.print_report)])
         buttons("Fahrzeugsysteme",[
             ("Zoe / EV Messdaten",self.ev_data),("CanZE-Feldprotokoll",self.canze),("CanZE-Fahrprotokoll",self.canze_drive),
@@ -990,6 +991,8 @@ class App:
             self.obd_data=None;self.obd_source=None;self.series=[]
             return diagnostic_context.local_assignments()
         self.safe(run)
+    def manufacturer_workbench_open(self):
+        ManufacturerDialog(self.root)
     def function_registry_open(self):
         def run():
             self.obd_data=None;self.obd_source=None;self.series=[]

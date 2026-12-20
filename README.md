@@ -1515,3 +1515,19 @@ reported VINs are rejected. Only jointly observed fault categories and
 matching live channels are compared; no repair is automatically verified.
 Six further synthetic QualityLab scenarios exercise automatic selection.
 No real vehicle tests or manufacturer-specific commands are added here.
+
+### Manufacturer workbench (offline)
+
+Werkstatt / Herstellerdiagnose – Quellenübersicht groups existing private
+historical reports, pinned CanZE/OBDb references, local DDT indexes and
+JoRDKS archives in one navigable view. Vehicle system categories are
+navigation hints, never identity or compatibility mappings. Historical
+manufacturer/version/model/vehicle group and raw DTC descriptions remain
+separate; conflicting descriptions remain visible. Missing vehicle keys
+are not merged. DDT identity review uses an existing completed KWP identity
+recording and four exact AutoIdent fields, explicitly scoped by project,
+function and logical address; even exact candidates are not live approval.
+JoRDKS receiver-ring appearances are separate from standalone decoded
+samples, since snapshots may repeat telegrams. No wheel assignment, sensor
+programming or live OEM commands are added. Data stays in local sources;
+only code and synthetic test fixtures are published.
