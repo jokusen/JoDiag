@@ -1616,3 +1616,27 @@ Coverage lists missing, failed, duplicate and invalid configurations plus
 141 pairwise parameter combinations. This measures the declared synthetic
 matrix, not code coverage or real-vehicle compatibility. The local
 regression gate requires full matrix coverage as well as previous tests.
+
+### Seeded exploration and virtual repair checks
+
+QualityLab / Virtuelle Werkstatt / Exploration adds 128 reproducible
+seeded measurement and protocol stress cases, plus 25 synthetic
+before/after comparisons across five fault models. An independent index
+oracle checks missing values, exact limits, steps and constant runs.
+Malformed, duplicate, foreign and pending replies must not be accepted.
+Each seed records its generated configuration and SHA-256; failed
+assertions receive a deterministic severity priority. These are software
+test priorities, not vehicle safety classifications.
+
+Explore a fresh bounded seed range outside the fixed corpus:
+```sh
+python -m jodiag.exploration_lab --start 128 --count 128 --out private/exploration-128.json
+```
+The report contains all configurations and failed checks. Seed novelty is
+checked against the permanent corpus and within the current run; separate
+runs are not automatically persisted as a global novelty database.
+The local regression gate now checks the entire fixed exploration corpus.
+`scripts/local-development-check.sh` provides a fixed one-shot entry point
+for local development automation, with nonzero failure exit and private
+reports. Existing JoTasks production allowlist and service were not changed.
+The worker must be separately qualified before adding this job type.

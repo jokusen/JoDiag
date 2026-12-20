@@ -65,7 +65,7 @@ class QualityTests(unittest.TestCase):
 class ReportTests(unittest.TestCase):
     def test_suite_and_deterministic_comparison(self):
         a=test_report.build();b=test_report.build()
-        self.assertEqual((a["passed"],a["total"]),(797,797))
+        self.assertEqual((a["passed"],a["total"]),(950,950))
         self.assertEqual(a["scenarios"],b["scenarios"])
         self.assertEqual(test_report.compare(a,b)["regressions"],[])
         self.assertEqual(len(a["source_sha256"]),64)
