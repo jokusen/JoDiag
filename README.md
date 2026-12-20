@@ -1329,3 +1329,14 @@ manufacturer and raw code; ECU and version filters are optional. No observed
 code meaning becomes authoritative and no read/write permission is granted.
 The SQLite backup API produces an integrity-checked independent snapshot.
 GUI entries: Diagnosewissen aktualisieren and Historische Fehlercodes suchen.
+
+### Historical vehicle grouping and cross-source context
+
+Existing local FIN links can associate historical report groups with fleet
+entries when the report counts, filename VIN and group fingerprint agree.
+Missing, inconsistent or conflicting identities stay unassigned. No new FIN
+link or fleet record is created from an imported report. The source overview
+reopens pinned CanZE and OBDb source files by content hash, keeping their
+scope, revision and license notes separate from historical observations.
+Reference availability is shown per computer; matching metadata is not
+verified compatibility or a grant to transmit.

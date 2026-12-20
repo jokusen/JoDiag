@@ -30,7 +30,7 @@ from .history import list_reports,read as read_report,compare as compare_reports
 from . import ui_style
 from .ui_results import ResultView
 from .auto_vehicle_gui import AutoDialog
-from . import auto_vehicle, vin_links, icarsoft_history, icarsoft_vin_evidence, icarsoft_scn, ecu_catalog, obdb_decode, scan_plan, virtual_scan, dynamic_lab, hypothesis_lab, knowledge_store, document_review, knowledge_bridge, compatibility, icarsoft_import, diagnostic_store
+from . import auto_vehicle, vin_links, icarsoft_history, icarsoft_vin_evidence, icarsoft_scn, ecu_catalog, obdb_decode, scan_plan, virtual_scan, dynamic_lab, hypothesis_lab, knowledge_store, document_review, knowledge_bridge, compatibility, icarsoft_import, diagnostic_store, diagnostic_context
 
 class App:
     def __init__(self,root):
@@ -117,7 +117,7 @@ class App:
             ("Datensatz vereinheitlichen",self.dataset_convert),("Datensatz öffnen",self.dataset_open),
             ("Datensatz-Regelprüfung",self.dataset_check),("OBD + Messgerät vergleichen",self.compare_measurement)])
         buttons("Werkstatt",[
-            ("iCarsoft-Bericht importieren",self.icarsoft_history_open),("iCarsoft Mehrmarken-Historie",self.icarsoft_batch_open),("Diagnosewissen aktualisieren",self.diagnostic_store_import),("Historische Fehlercodes suchen",self.diagnostic_store_search),("iCarsoft Messwert-/Diagnoseexport",self.icarsoft_export_open),("iCarsoft-Berichte vergleichen",self.icarsoft_compare),("iCarsoft FIN-Protokoll prüfen",self.icarsoft_vin_review),("iCarsoft SCN-Kommunikation untersuchen",self.icarsoft_scn_open),("Werkstattakte anlegen",self.workshop_create),("Werkstattakte bearbeiten",self.workshop_edit),("Vorher / Nachher",self.workshop_compare),
+            ("iCarsoft-Bericht importieren",self.icarsoft_history_open),("iCarsoft Mehrmarken-Historie",self.icarsoft_batch_open),("Diagnosewissen aktualisieren",self.diagnostic_store_import),("Historische Fehlercodes suchen",self.diagnostic_store_search),("Diagnoseberichte zuordnen",self.diagnostic_assignments),("Diagnosequellen im Überblick",self.diagnostic_sources),("iCarsoft Messwert-/Diagnoseexport",self.icarsoft_export_open),("iCarsoft-Berichte vergleichen",self.icarsoft_compare),("iCarsoft FIN-Protokoll prüfen",self.icarsoft_vin_review),("iCarsoft SCN-Kommunikation untersuchen",self.icarsoft_scn_open),("Werkstattakte anlegen",self.workshop_create),("Werkstattakte bearbeiten",self.workshop_edit),("Vorher / Nachher",self.workshop_compare),
             ("Diagnosebericht speichern",self.save_diagnostic_report),("Diagnosehistorie",self.history),("Bericht druckbar exportieren",self.print_report)])
         buttons("Fahrzeugsysteme",[
             ("Zoe / EV Messdaten",self.ev_data),("CanZE-Feldprotokoll",self.canze),("CanZE-Fahrprotokoll",self.canze_drive),
@@ -899,6 +899,16 @@ class App:
         q=filedialog.askopenfilename(title="Zugehöriger iCarsoft-Diagnosebericht",filetypes=[("Diagnosehistorie","*.log")])
         if not q:return
         self.safe(lambda:icarsoft_vin_evidence.load(p,q))
+    def diagnostic_assignments(self):
+        def run():
+            self.obd_data=None;self.obd_source=None;self.series=[]
+            return diagnostic_context.local_assignments()
+        self.safe(run)
+    def diagnostic_sources(self):
+        def run():
+            self.obd_data=None;self.obd_source=None;self.series=[]
+            return diagnostic_context.overview()
+        self.safe(run)
     def diagnostic_store_import(self):
         p=filedialog.askdirectory(title="Privater iCarsoft-Historienordner")
         if not p:return
