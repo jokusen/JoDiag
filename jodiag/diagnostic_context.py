@@ -7,7 +7,7 @@ from collections import defaultdict, Counter
 import json
 from pathlib import Path
 import hashlib
-from . import diagnostic_store, fleet, vin_links, auto_vehicle, ecu_catalog
+from . import diagnostic_store, fleet, vin_links, auto_vehicle, ecu_catalog, address_review
 from .fleet import default_path
 
 def _labels(reports):
@@ -78,7 +78,9 @@ def reference_overview(folder=None):
         if files:
             try:
                 cat=ecu_catalog.load_reference(files[0],ref["id"])
+                special=address_review.summarize(cat.get("unresolved_address_metadata",[]))
                 row.update(status="pinned_source_parsed" if cat["entries"] else "pinned_source_no_supported_pairs",entry_count=len(cat["entries"]),
+                           special_address_counts=special["counts"],
                            unresolved_count=len(cat.get("unresolved_address_metadata",[])),
                            source_files=[f.name for f in files],skipped=cat["skipped"])
             except (ValueError,OSError) as exc:row.update(status="source_review_required",error=str(exc))

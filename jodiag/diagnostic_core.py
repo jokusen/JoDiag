@@ -50,6 +50,8 @@ def review(transport,request_id,response_id,request,wire):
     elif transport=="can":
         _can_id(request_id);_can_id(response_id)
         if request_id==response_id:raise ValueError("Distinct CAN pair required")
+        if isinstance(wire,list) and any(isinstance(f,dict) and isinstance(f.get("id"),str) and f["id"].upper()!=response_id for f in wire):
+            raise ResponseError("source_mismatch")
         try:rows=can_replay.reassemble(wire)
         except ValueError as exc:raise ResponseError("invalid_frame") from exc
         if len(rows)!=1:raise ResponseError("ambiguous_response")
@@ -69,3 +71,46 @@ def tester_payload(request_id,response_id,request,payload,*,configured_pair_matc
             "request_id":request_id,"response_id":response_id,
             "raw_bus_frames_verified":False,"ecu_revision_verified":False,
             "vehicle_requests_sent":0,"live_scan_authorized":False}
+
+def review_extended(request_id,response_id,request,wire,*,response_address_byte):
+    """Classical CAN extended addressing; caller must explicitly supply EA.
+    Remove the address byte and reassemble with six-byte CF capacity.
+    """
+    selector(request);_can_id(request_id);_can_id(response_id)
+    if request_id==response_id or not isinstance(response_address_byte,str) or not re.fullmatch(r"[0-9A-F]{2}",response_address_byte):
+        raise ValueError("Explicit distinct pair and response EA required")
+    if not isinstance(wire,list) or not 1<=len(wire)<=4096:raise ResponseError("invalid_frame")
+    complete=[];pending=None
+    for f in wire:
+        if not isinstance(f,dict) or set(f)!={"id","data"}:raise ResponseError("invalid_frame")
+        if f["id"]!=response_id:raise ResponseError("source_mismatch")
+        data=f["data"]
+        if not isinstance(data,str) or not re.fullmatch(r"[0-9A-Fa-f]{2}(?: [0-9A-Fa-f]{2}){2,7}",data):raise ResponseError("invalid_frame")
+        b=bytes.fromhex(data)
+        if b[0]!=int(response_address_byte,16):raise ResponseError("source_mismatch")
+        d=b[1:];kind=d[0]>>4
+        if kind==0:
+            n=d[0]&15
+            if pending is not None or not 1<=n<=6 or n>len(d)-1:raise ResponseError("invalid_frame")
+            complete.append(d[1:n+1])
+        elif kind==1:
+            if len(d)!=7 or pending is not None:raise ResponseError("invalid_frame")
+            n=((d[0]&15)<<8)|d[1]
+            if not 7<=n<=4095:raise ResponseError("invalid_frame")
+            pending=(n,1,bytearray(d[2:]))
+        elif kind==2:
+            if pending is None:raise ResponseError("invalid_frame")
+            n,seq,payload=pending
+            if d[0]&15!=seq or len(d)<2:raise ResponseError("invalid_frame")
+            remaining=n-len(payload)
+            if remaining>6 and len(d)!=7:raise ResponseError("invalid_frame")
+            payload.extend(d[1:1+remaining])
+            if len(payload)==n:
+                complete.append(bytes(payload));pending=None
+            else:pending=(n,(seq+1)%16,payload)
+        else:raise ResponseError("invalid_frame")
+    if pending is not None:raise ResponseError("invalid_frame")
+    if len(complete)!=1:raise ResponseError("ambiguous_response")
+    return {**check_payload(request,complete[0]),"transport":"can_extended",
+            "request_id":request_id,"response_id":response_id,"response_address_byte":response_address_byte,
+            "ecu_revision_verified":False,"vehicle_requests_sent":0,"live_scan_authorized":False}

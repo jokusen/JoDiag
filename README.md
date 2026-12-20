@@ -1371,3 +1371,15 @@ recorded address-configuration candidates. Unclassified or unsupported
 transactions stay unresolved; write and session services are excluded.
 The result omits payload values (including VINs), keeps source hashes and
 record numbers, and never opens hardware or transmits a request.
+
+### Special CAN addressing and multi-brand simulation
+
+The source overview separately classifies explicit 11-bit extended-address
+metadata and 29-bit normal-fixed DA candidates. It records any assumed
+priority/tester fields and does not infer a response extended-address byte.
+These entries do not become executable scan routes. The offline core can
+validate extended-address response frames with an explicitly supplied byte.
+Fourteen new synthetic regression cases cover BMW-style and Honda-style
+addressing; these are transport fixtures, not OEM ECU compatibility tests.
+Optional pinned CanZE metadata can identify candidate address-pair matches in
+historical Zoe SCN data without promoting unconfirmed sources to confirmed ones.
