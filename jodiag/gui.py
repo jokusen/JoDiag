@@ -29,6 +29,8 @@ from .print_report import save_html
 from .history import list_reports,read as read_report,compare as compare_reports
 from . import ui_style
 from .ui_results import ResultView
+from . import obd_workbench
+from .obd_workbench_gui import WorkbenchDialog
 from .auto_vehicle_gui import AutoDialog
 from . import auto_vehicle, vin_links, icarsoft_history, icarsoft_vin_evidence, icarsoft_scn, ecu_catalog, obdb_decode, scan_plan, virtual_scan, dynamic_lab, hypothesis_lab, knowledge_store, document_review, knowledge_bridge, compatibility, icarsoft_import, diagnostic_store, diagnostic_context, recorded_replay, function_registry, fault_reasoning, repair_learning, obd_extended
 
@@ -106,7 +108,7 @@ class App:
             ("Neuen Werkstattauftrag anlegen",self.workshop_create),("Messwerte ansehen",self.multi_chart),
             ("Diagnosewissen ansehen",self.diagnostic_knowledge),("Offline-Simulation starten",self.simulate)])
         buttons("Diagnose",[
-            ("Verbinden / prüfen",self.connect),("OBD-Protokoll importieren",self.obd),("OBD2-Inventur öffnen",self.obd_inventory_open),("Live-Aufzeichnung öffnen",self.recording),
+            ("Verbinden / prüfen",self.connect),("OBD-Protokoll importieren",self.obd),("OBD2-Inventur öffnen",self.obd_inventory_open),("OBD2-Diagnoseübersicht",self.obd_workbench_open),("Live-Aufzeichnung öffnen",self.recording),
             ("CAN-Protokoll importieren",self.can),("candump-Aufzeichnung",self.can_stream_import),
             ("Fehlercodes erklären",self.dtc),("Diagnoseassistent",self.diagnosis_assistant),("Fehlerursachen eingrenzen",self.fault_reasoning_open),("Fehlerhypothesen mit Prüfbelegen",self.cause_assessment_open),
             ("Prüfplan aus Aufzeichnung",self.inspection_plan),("Geführte Diagnose",self.guided_diagnosis),("Steuergerätescan vorbereiten",self.scan_review),("Clio-Kompatibilität offline prüfen",self.compatibility_review),("Virtueller Gesamtscan",self.scan_simulation),("Aufgezeichnete Kommunikation offline prüfen",self.recorded_replay_open),("Dynamische Fehlersimulation",self.dynamic_simulation),("Hypothesen prüfen (Simulation)",self.hypothesis_simulation),("Wiederholungsprüfung (Simulation)",self.hypothesis_repeat),("Schnittstellen",lambda:self.show(profiles()))])
@@ -234,6 +236,11 @@ class App:
     def multi_chart(self):
         try:MultiChart(self.root,self.series)
         except Exception as e:messagebox.showerror("JoDiag",str(e))
+    def obd_workbench_open(self):
+        p=filedialog.askopenfilename(title="Abgeschlossene OBD2-Inventur",filetypes=[("JSONL","*.jsonl")])
+        if not p:return
+        try:WorkbenchDialog(self.root,obd_workbench.load(p))
+        except Exception as exc:messagebox.showerror("JoDiag",str(exc))
     def obd_inventory_open(self):
         p=filedialog.askopenfilename(title="Abgeschlossene OBD2-Inventur",filetypes=[("JSONL","*.jsonl")])
         if not p:return

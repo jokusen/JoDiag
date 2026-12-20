@@ -1493,3 +1493,25 @@ compatible. Six synthetic scenarios cover protocols 4–9.
 References: https://icanhack.nl/knowledge-base/diagnostics/obd-ii/
 and https://charm.li/Land%20Rover/2008/LR3%20%28LA%29%20V8-4.4L/Repair%20and%20Diagnosis/Powertrain%20Management/Computers%20and%20Control%20Systems/Testing%20and%20Inspection/Monitors%2C%20Trips%2C%20Drive%20Cycles%20and%20Readiness%20Codes/On%20Board%20Monitoring/Mode%20%2406%20Data/
 Hardware qualification is pending; no write, erase or active tests are enabled.
+
+### OBD2 workshop overview and measurement recommendations
+
+Diagnose / OBD2-Diagnoseübersicht opens a completed private inventory in a
+separate graphical view, by responding address. Confirmed, pending and
+permanent DTCs retain distinct response states; missing replies are not
+empty fault lists. Readiness, vehicle info and observed numeric values
+are available in the details. Live and freeze values are separate.
+Generic DTC contexts reuse the existing curated glossary, knowledge cards
+and fault hypotheses. Recommendations are not OEM commands or component
+verdicts. The optional automatic selection in the connection dialog
+requires the fault-status option and selects at most eight advertised
+numeric PIDs, ranked by relevant code and responder counts, then baseline
+context. Selection is deterministic and replayed from raw responses.
+The printable local HTML report excludes VIN and raw payloads; a SHA-256
+fingerprint links it to the original capture. The before/after view
+requires distinct completed captures, matching protocol, explicit same
+vehicle and comparable operating-condition confirmation; conflicting
+reported VINs are rejected. Only jointly observed fault categories and
+matching live channels are compared; no repair is automatically verified.
+Six further synthetic QualityLab scenarios exercise automatic selection.
+No real vehicle tests or manufacturer-specific commands are added here.

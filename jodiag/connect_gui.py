@@ -248,19 +248,22 @@ class ConnectDialog:
             freeze=messagebox.askyesno("Freeze Frame","Gespeicherten Freeze Frame 00 zusätzlich lesen?",parent=self.window)
             health=messagebox.askyesno("Fehlerstatus / Readiness","Bestätigte, ausstehende und (bei CAN) permanente Fehlercodes sowie Bereitschaftsmonitore zusätzlich lesen?",parent=self.window)
             advanced=messagebox.askyesno("Erweiterte OBD2-Tests","Fahrzeuginformationen und gespeicherte Überwachungstests (Mode 05/06/09) zusätzlich lesen? VIN bleibt in privater Aufzeichnung.",parent=self.window)
+            auto_select=health and messagebox.askyesno("Automatische Messwertauswahl","Aus den gemeldeten Fehlercodes und unterstützten PIDs automatisch bis zu acht Live-Messwerte auswählen?",parent=self.window)
             selected=tuple(int(c[2:],16) for c,v in self.pids.items() if v.get() and int(c[2:],16) in obd_extended.NUMERIC)
-            # Default set includes some new, higher-page PIDs.
-            if not selected:selected=(0x05,0x0C,0x10,0x2F,0x42,0x46,0x5C,0x5E)
-            choices=", ".join(f"{p:02X}: {v[0]}" for p,v in sorted(obd_extended.NUMERIC.items()))
-            entry=simpledialog.askstring("OBD2-Messparameter","Bis zu acht PIDs (Hex, Komma getrennt; leer = nur Inventur). "+choices,parent=self.window,initialvalue=",".join(f"{p:02X}" for p in selected))
-            if entry is None:return
-            selected=tuple(int(x.strip(),16) for x in entry.split(",") if x.strip())
-            if len(selected)>8 or len(set(selected))!=len(selected) or not set(selected)<=set(obd_extended.NUMERIC):raise ValueError("Bis zu acht verschiedene unterstützte numerische PIDs auswählen")
+            if auto_select:selected=()
+            else:
+                # Default set includes some new, higher-page PIDs.
+                if not selected:selected=(0x05,0x0C,0x10,0x2F,0x42,0x46,0x5C,0x5E)
+                choices=", ".join(f"{p:02X}: {v[0]}" for p,v in sorted(obd_extended.NUMERIC.items()))
+                entry=simpledialog.askstring("OBD2-Messparameter","Bis zu acht PIDs (Hex, Komma getrennt; leer = nur Inventur). "+choices,parent=self.window,initialvalue=",".join(f"{p:02X}" for p in selected))
+                if entry is None:return
+                selected=tuple(int(x.strip(),16) for x in entry.split(",") if x.strip())
+                if len(selected)>8 or len(set(selected))!=len(selected) or not set(selected)<=set(obd_extended.NUMERIC):raise ValueError("Bis zu acht verschiedene unterstützte numerische PIDs auswählen")
             path=filedialog.asksaveasfilename(parent=self.window,defaultextension=".jsonl",filetypes=[("Private OBD2-Inventur","*.jsonl")])
             if not path:return
             if Path(path).exists():raise ValueError("Neue Datei auswählen")
             self.log_path=None
-            self.start(lambda:obd_extended.capture(port,baud,path,protocol,freeze=freeze,selected=selected,health=health,advanced=advanced,confirmed=True,cancelled=self.stop_event.is_set),True)
+            self.start(lambda:obd_extended.capture(port,baud,path,protocol,freeze=freeze,selected=selected,health=health,advanced=advanced,auto_select=auto_select,confirmed=True,cancelled=self.stop_event.is_set),True)
         except Exception as exc:self.status.set(str(exc))
 
     def stop(self):

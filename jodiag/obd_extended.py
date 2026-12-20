@@ -3,7 +3,7 @@ import json,re,time
 from pathlib import Path
 from . import auto_vehicle,can_replay,obd_replay,unified_live,elm_probe
 from .live_run import open_serial
-from . import obd_status,obd_more
+from . import obd_status,obd_more,obd_workbench
 
 PAGES=tuple(range(0,0x100,0x20))
 def u16(b):return int.from_bytes(b,"big")
@@ -81,11 +81,12 @@ def parse(protocol,cmd,raw):
         rows.append({**r,"status":"ok"})
     return {"status":"ok" if any(r["status"]=="ok" for r in rows) else "negative_response","records":rows}
 
-def inventory(protocol,exchange,*,freeze=False,selected=(),health=False,advanced=False,cancelled=lambda:False):
-    if type(freeze) is not bool or type(health) is not bool or type(advanced) is not bool:raise ValueError("Explicit freeze option")
+def inventory(protocol,exchange,*,freeze=False,selected=(),health=False,advanced=False,auto_select=False,cancelled=lambda:False):
+    if type(freeze) is not bool or type(health) is not bool or type(advanced) is not bool or type(auto_select) is not bool or auto_select and not health:raise ValueError("Explicit freeze option")
     selected=tuple(selected)
+    if auto_select and selected:raise ValueError("Automatic or manual selection, not both")
     if len(selected)>8 or len(set(selected))!=len(selected) or any(type(p) is not int or p not in NUMERIC for p in selected):raise ValueError("Select up to eight numeric PIDs")
-    transactions=[];known={};freeze_known={};frozen={};coverage=[];health_rows={};advanced_rows={}
+    transactions=[];known={};freeze_known={};frozen={};coverage=[];health_rows={};advanced_rows={};automatic_plan={}
     def read(cmd):
         if cancelled():raise InterruptedError("Cancelled")
         raw=exchange(cmd);r=parse(protocol,cmd,raw)
@@ -111,7 +112,7 @@ def inventory(protocol,exchange,*,freeze=False,selected=(),health=False,advanced
                 for ecu in sorted(expected-ok):coverage.append({"ecu":ecu,"service":service,"page":f"{pid:02X}","status":"missing_or_negative"})
             expected={ecu for ecu in ok if f"{pid+32:02X}" in scope[ecu]}
     def result():
-        return {**({"advanced_status":advanced_rows} if advanced else {}),**({"emissions_status":health_rows} if health else {}),"schema":"jodiag.obd_extended.v1","protocol":protocol,
+        return {**({"automatic_measurement_plan":automatic_plan} if auto_select else {}),**({"advanced_status":advanced_rows} if advanced else {}),**({"emissions_status":health_rows} if health else {}),"schema":"jodiag.obd_extended.v1","protocol":protocol,
             "ecus":[{"address":e,"advertised_live_pids":sorted(v),"decodable_numeric_pids":sorted(x for x in v if int(x,16) in NUMERIC),
                 "advertised_freeze_pids":sorted(freeze_known.get(e,set())),"freeze_dtc":frozen.get(e),
                 "freeze_dtc_observed":e in frozen} for e,v in sorted(known.items())],
@@ -137,6 +138,10 @@ def inventory(protocol,exchange,*,freeze=False,selected=(),health=False,advanced
             baseline=items["0101"]
             if current["status"]=="ok":
                 items["0141"]=obd_status.correlate_cycle(current,baseline)
+    if auto_select:
+        automatic_plan.update(obd_workbench.recommendation(known,health_rows,NUMERIC))
+        automatic_plan["automatic_execution"]=True
+        selected=tuple(int(p,16) for p in automatic_plan["selected"])
     if advanced:advanced_rows.update(obd_more.collect(protocol,known,read,pages))
     for pid in selected:
         key=f"{pid:02X}"
@@ -159,17 +164,18 @@ def inventory(protocol,exchange,*,freeze=False,selected=(),health=False,advanced
                 if r["status"]=="ok" and not frozen.get(ecu):coverage.append({"ecu":ecu,"service":2,"pid":key,"status":"freeze_dtc_unconfirmed"})
     return result()
 
-def capture(port,baud,path,protocol,*,freeze=False,selected=(),health=False,advanced=False,confirmed=False,factory=open_serial,cancelled=lambda:False,delay=time.sleep,kind="recorded"):
+def capture(port,baud,path,protocol,*,freeze=False,selected=(),health=False,advanced=False,auto_select=False,confirmed=False,factory=open_serial,cancelled=lambda:False,delay=time.sleep,kind="recorded"):
     if confirmed is not True:raise ValueError("Confirm stationary vehicle")
     if kind not in ("recorded","simulation") or kind=="simulation" and factory is open_serial:raise ValueError("Invalid provenance")
     setup=unified_live.setup(protocol)
     selected=tuple(selected)
-    if type(freeze) is not bool or type(health) is not bool or type(advanced) is not bool or len(selected)>8 or len(set(selected))!=len(selected) or any(type(p) is not int or p not in NUMERIC for p in selected):raise ValueError("Invalid selection")
+    if auto_select and selected:raise ValueError("Automatic or manual selection, not both")
+    if type(freeze) is not bool or type(health) is not bool or type(advanced) is not bool or type(auto_select) is not bool or auto_select and not health or len(selected)>8 or len(set(selected))!=len(selected) or any(type(p) is not int or p not in NUMERIC for p in selected):raise ValueError("Invalid selection")
     p=Path(path)
     if p.suffix.lower()!=".jsonl":raise ValueError("New JSONL required")
     with p.open("x",encoding="utf-8") as f:
         def log(**row):f.write(json.dumps(row,ensure_ascii=False,allow_nan=False)+"\n");f.flush()
-        log(event="scope",schema="jodiag.obd_extended_capture.v1",kind=kind,protocol=protocol,freeze=freeze,selected=list(selected),**({"health":True} if health else {}),**({"advanced":True} if advanced else {}))
+        log(event="scope",schema="jodiag.obd_extended_capture.v1",kind=kind,protocol=protocol,freeze=freeze,selected=list(selected),**({"health":True} if health else {}),**({"advanced":True} if advanced else {}),**({"auto_select":True} if auto_select else {}))
         if cancelled():return {"status":"cancelled"}
         with factory(port,baud) as t:
             status="interrupted"
@@ -195,7 +201,7 @@ def capture(port,baud,path,protocol,*,freeze=False,selected=(),health=False,adva
                         actual=elm_probe._exchange(t,"ATDPN");log(event="protocol_after_discovery",value=actual)
                         if actual!=protocol:raise ValueError("Protocol changed")
                     return raw
-                r=inventory(protocol,exchange,freeze=freeze,selected=selected,health=health,advanced=advanced,cancelled=cancelled)
+                r=inventory(protocol,exchange,freeze=freeze,selected=selected,health=health,advanced=advanced,auto_select=auto_select,cancelled=cancelled)
                 status="ok" if r["ecus"] else "no_discovery"
                 return {**r,"status":status,"kind":kind}
             except InterruptedError:
@@ -222,6 +228,6 @@ def replay(path):
             check=next(rest,None)
             if check!={"event":"protocol_after_discovery","value":h["protocol"]}:raise ValueError("Missing discovery protocol evidence")
         return r["raw"]
-    result=inventory(h["protocol"],exchange,freeze=h["freeze"],selected=h["selected"],health=h.get("health",False),advanced=h.get("advanced",False))
+    result=inventory(h["protocol"],exchange,freeze=h["freeze"],selected=h["selected"],health=h.get("health",False),advanced=h.get("advanced",False),auto_select=h.get("auto_select",False))
     if next(rest,None) is not None:raise ValueError("Unexpected extra recording")
     return {**result,"kind":"recorded","hardware_access":False,"vehicle_requests_sent":0}
