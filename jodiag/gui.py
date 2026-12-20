@@ -32,6 +32,7 @@ from .ui_results import ResultView
 from . import obd_workbench
 from .obd_workbench_gui import WorkbenchDialog
 from .manufacturer_workbench_gui import ManufacturerDialog
+from . import oem_recordings,ev_workshop,rdks_history
 from .auto_vehicle_gui import AutoDialog
 from . import auto_vehicle, vin_links, icarsoft_history, icarsoft_vin_evidence, icarsoft_scn, ecu_catalog, obdb_decode, scan_plan, virtual_scan, dynamic_lab, hypothesis_lab, knowledge_store, document_review, knowledge_bridge, compatibility, icarsoft_import, diagnostic_store, diagnostic_context, recorded_replay, function_registry, fault_reasoning, repair_learning, obd_extended
 
@@ -125,7 +126,7 @@ class App:
         buttons("Fahrzeugsysteme",[
             ("Zoe / EV Messdaten",self.ev_data),("CanZE-Feldprotokoll",self.canze),("CanZE-Fahrprotokoll",self.canze_drive),
             ("Renault Offline-Dekodierung",self.decode_renault),("RDKS-Archiv importieren",self.rdks),("Autogas-CSV auswerten",self.lpg),
-            ("Autogas-CSV zuordnen",self.lpg_mapped),("J1939 / Nutzfahrzeuge offline",self.j1939_import),("UDS / KWP Antwort prüfen",self.payload_review)])
+            ("Autogas-CSV zuordnen",self.lpg_mapped),("J1939 / Nutzfahrzeuge offline",self.j1939_import),("UDS / KWP Antwort prüfen",self.payload_review),("OEM-Aufzeichnung auswerten",self.oem_replay_open),("EV-Batterie und Ladeverlauf",self.ev_workshop_open),("RDKS-Sensorhistorie",self.rdks_history_open)])
         buttons("Datenbanken",[
             ("Datenbank hinzufügen",self.add),("Übersetzungsabdeckung",self.audit),("ECU-Liste vergleichen",self.batch),
             ("Renault-Projektübersicht",self.renault),("CanZE-Signalkatalog",self.signal_catalog),("Offene ECU-Referenzen prüfen",self.ecu_reference_review),("OBDb-Messwert offline prüfen",self.obdb_payload_review),("Hersteller-Fehlercode",self.oem_lookup),
@@ -1174,6 +1175,47 @@ class App:
         if not old:return
         new=filedialog.askopenfilename(title="Neuerer Testbericht",filetypes=[("Simulationstestbericht","*.json")])
         if new:self.safe(lambda:test_report.compare(test_report.load(old),test_report.load(new)))
+    def oem_replay_open(self):
+        p=filedialog.askopenfilename(title="OEM-Transaktionsaufzeichnung",filetypes=[("JSON","*.json")])
+        if not p:return
+        def run():
+            self.obd_data=None;self.obd_source=None;self.series=[]
+            profile=None
+            if messagebox.askyesno("Referenz", "Explizit passende lokale OBDb-Referenz zur Messwertdekodierung auswählen?",parent=self.root):
+                ref=simpledialog.askstring("Quelle","Exakte Referenz-ID",parent=self.root)
+                q=filedialog.askopenfilename(title="Lokale OBDb-Referenz",filetypes=[("JSON","*.json")])
+                if not ref or not q:raise ValueError("Referenz nicht ausgewählt")
+                profile=obdb_decode.load(q,ref.strip())
+            return oem_recordings.load(p,profile)
+        self.safe(run)
+    def ev_workshop_open(self):
+        p=filedialog.askopenfilename(title="Normierte EV-Aufzeichnung",filetypes=[("JSON","*.json")])
+        if not p:return
+        def run():
+            self.obd_data=None;self.obd_source=None;self.series=[]
+            data=ev.load(p);self.series=ev.series(data)
+            return ev_workshop.analyze(data)
+        self.safe(run)
+    def rdks_history_open(self):
+        paths=filedialog.askopenfilenames(title="Private JoRDKS-Archive",filetypes=[("JSON / JSONL","*.json *.jsonl")])
+        if not paths:return
+        def run():
+            self.obd_data=None;self.obd_source=None;self.series=[]
+            r=rdks_history.history(paths)
+            if r["sensors"] and messagebox.askyesno("Radzuordnung","Manuell überprüfte Sensorpositionen für einen Radsatz dokumentieren? Keine Fahrzeugprogrammierung.",parent=self.root):
+                vehicle=simpledialog.askstring("Fahrzeug","Lokale Fahrzeug-ID",parent=self.root)
+                wheelset=simpledialog.askstring("Radsatz","Bezeichnung (z.B. Winter)",parent=self.root)
+                if not vehicle or not wheelset:return r
+                entry=simpledialog.askstring("Radzuordnung","VL=ID, VR=ID, HL=ID, HR=ID; nur bestätigte Positionen. Beobachtete IDs: "+", ".join(s["id"] for s in r["sensors"]),parent=self.root)
+                note=simpledialog.askstring("Prüfbeleg","Wie wurden die Positionen überprüft?",parent=self.root)
+                if not entry or not note:return r
+                pairs=[x.strip().upper().split("=") for x in entry.split(",")]
+                if any(len(x)!=2 for x in pairs) or len({x[0].strip() for x in pairs})!=len(pairs):raise ValueError("Ungültige Radpositionen")
+                record=rdks_history.mapping(r,vehicle.strip(),wheelset,{k.strip():v.strip() for k,v in pairs},confirmed=True,note=note)
+                p=filedialog.asksaveasfilename(title="Private Zuordnung speichern",defaultextension=".json",filetypes=[("JSON","*.json")])
+                if p:rdks_history.save(p,record);r["operator_mapping"]=record
+            return r
+        self.safe(run)
     def ev_data(self):self.import_external(ev)
     def measure_data(self):self.import_external(measure_import)
     def compare_measurement(self):

@@ -4,8 +4,9 @@ import re
 from pathlib import Path
 from .obd_replay import PIDS, dtc, numeric_pid, STATE_PIDS, state_pid
 
-def reassemble(frames):
+def reassemble(frames,*,frame_size=8):
     """One bounded recorded transaction, response frames only; no flow-control TX."""
+    if frame_size not in (7,8):raise ValueError("Unsupported frame size")
     if not isinstance(frames,list) or not 1<=len(frames)<=4096:
         raise ValueError("Invalid frame list")
     pending={}; complete=[]
@@ -21,22 +22,23 @@ def reassemble(frames):
         if not isinstance(data,str) or not re.fullmatch(r"[0-9a-fA-F]{2}(?: [0-9a-fA-F]{2}){0,7}",data):
             raise ValueError("Classic CAN data bytes expected")
         b=bytes.fromhex(data); kind=b[0]>>4
+        if len(b)>frame_size:raise ValueError("Frame exceeds selected size")
         if kind==0:
             n=b[0]&15
-            if ident in pending or not 1<=n<=7 or n>len(b)-1:
+            if ident in pending or not 1<=n<=frame_size-1 or n>len(b)-1:
                 raise ValueError("Invalid or overlapping single frame")
             complete.append((ident,b[1:n+1]))
         elif kind==1:
-            if len(b)!=8 or ident in pending:raise ValueError("Invalid or overlapping first frame")
+            if len(b)!=frame_size or ident in pending:raise ValueError("Invalid or overlapping first frame")
             n=((b[0]&15)<<8)|b[1]
-            if not 8<=n<=4095:raise ValueError("Unsupported payload length")
+            if not frame_size<=n<=4095:raise ValueError("Unsupported payload length")
             pending[ident]=(n,1,bytearray(b[2:]))
         elif kind==2:
             if ident not in pending:raise ValueError("Orphan consecutive frame")
             n,seq,payload=pending[ident]
             if b[0]&15!=seq or len(b)<2:raise ValueError("Wrong sequence")
             remaining=n-len(payload)
-            if remaining>7 and len(b)!=8:raise ValueError("Short intermediate frame")
+            if remaining>frame_size-1 and len(b)!=frame_size:raise ValueError("Short intermediate frame")
             payload.extend(b[1:1+remaining])
             if len(payload)==n:
                 complete.append((ident,bytes(payload)));del pending[ident]

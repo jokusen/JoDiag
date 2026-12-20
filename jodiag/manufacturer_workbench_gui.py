@@ -2,7 +2,7 @@
 import tkinter as tk
 from tkinter import ttk,filedialog,messagebox,simpledialog
 from pathlib import Path
-from . import manufacturer_workbench as work,diagnostic_store,fleet
+from . import manufacturer_workbench as work,diagnostic_store,fleet,variant_plan,oem_recordings
 from .ui_results import ResultView
 
 class ManufacturerDialog:
@@ -15,7 +15,7 @@ class ManufacturerDialog:
         ttk.Label(top,text="Herstellerdiagnose – Steuergeräte und Datenquellen",style="Title.TLabel").pack(anchor="w")
         ttk.Label(top,text="Offline-Referenzen und historische Befunde; keine automatische Fahrzeugverbindung.").pack(anchor="w")
         bar=ttk.Frame(top);bar.pack(fill="x",pady=6)
-        for title,callback in (("DDT-Index hinzufügen",self.add_ddt),("JoRDKS-Archive auswählen",self.add_rdks),("ECU-Identität abgleichen",self.identity),("Neu laden",self.refresh)):
+        for title,callback in (("DDT-Index hinzufügen",self.add_ddt),("JoRDKS-Archive auswählen",self.add_rdks),("ECU-Identität abgleichen",self.identity),("Varianten-Prüfplan",self.plan),("Neu laden",self.refresh)):
             ttk.Button(bar,text=title,command=callback).pack(side="left",padx=4)
         self.status=tk.StringVar();ttk.Label(top,textvariable=self.status,wraplength=1050).pack(anchor="w")
         pane=ttk.Panedwindow(self.window,orient="horizontal");pane.pack(fill="both",expand=True,padx=10,pady=8)
@@ -34,6 +34,7 @@ class ManufacturerDialog:
         for src in r["reference_sources"]:self.nav.insert("sources","end",iid="src:"+src["id"],text=f"{src['scope']} ({src['function_count']})")
         self.nav.insert("","end",iid="recordings",text="iCarsoft-Aufzeichnungen")
         self.nav.insert("","end",iid="unresolved",text="Ungeklärte Adressen")
+        self.nav.insert("","end",iid="readiness",text="Messwertdefinitionen – Abdeckung")
         count=r["historical_store"]
         self.status.set(f"{len(r['reference_sources'])} Referenzquellen | {r['reference_function_count']} Funktionsmetadaten | "+(f"{count['reports']} historische Berichte" if count else "Lokale iCarsoft-Datenbank fehlt"))
         self.nav.selection_set("overview");self.select()
@@ -45,6 +46,7 @@ class ManufacturerDialog:
         elif k.startswith("src:"):data=work.select(r,"source",k[4:])
         elif k=="recordings":data=r["recording_inventory"]
         elif k=="unresolved":data=r["unresolved_addresses"]
+        elif k=="readiness":data=oem_recordings.reference_readiness(self.folder)
         elif k=="categories":data=r["categories"]
         elif k=="sources":data=[{k:v for k,v in s.items() if k!="groups"} for s in r["reference_sources"]]
         else:data={"note":r["note"],"categories":r["categories"],"reference_group_count":r["reference_group_count"],"reference_function_count":r["reference_function_count"],"historical_store":r["historical_store"],"rdks_records":r["rdks"]["records"],"rdks_errors":r["rdks"]["errors"]}
@@ -70,4 +72,13 @@ class ManufacturerDialog:
         try:
             project,group,address=(x.strip() for x in scope.split(","))
             self.results.show(work.identity_review(self.ddt_paths,project,group,address.upper(),p),[])
+        except Exception as exc:messagebox.showerror("JoDiag",str(exc),parent=self.window)
+
+    def plan(self):
+        if not self.ddt_paths:messagebox.showinfo("JoDiag","Zuerst DDT-Index auswählen.",parent=self.window);return
+        project=simpledialog.askstring("Fahrzeugprojekt","Exakte Projektkennung",initialvalue=self.projects[0] if self.projects else "",parent=self.window)
+        if not project:return
+        addresses=simpledialog.askstring("Beobachtete Adressen","Optional bereits beobachtete logische Adressen, Komma getrennt",parent=self.window)
+        if addresses is None:return
+        try:self.results.show(variant_plan.build(self.ddt_paths,project.strip(),observed=[a.strip().upper() for a in addresses.split(",") if a.strip()]),[])
         except Exception as exc:messagebox.showerror("JoDiag",str(exc),parent=self.window)

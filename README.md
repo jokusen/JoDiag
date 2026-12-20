@@ -1531,3 +1531,30 @@ JoRDKS receiver-ring appearances are separate from standalone decoded
 samples, since snapshots may repeat telegrams. No wheel assignment, sensor
 programming or live OEM commands are added. Data stays in local sources;
 only code and synthetic test fixtures are published.
+
+### Manufacturer replay, EV workshop and RDKS history
+
+Fahrzeugsysteme / OEM-Aufzeichnung auswerten accepts a bounded
+`jodiag.oem_recording.v1` JSON with explicit kind, scope and paired
+transactions. Each transaction has protocol (uds/kwp), transport
+(can_normal/can_extended/kwp_short), request (space-separated hex) and
+response_id. CAN records have frames (id,data); extended addressing also
+requires address_byte. KWP records have frame including header/checksum.
+The replay supports UDS 22, 19/01, 19/02 and 19/0A and KWP 21.
+For ordinary 11-bit CAN an explicitly selected pinned OBDb source and an
+exact unique request_id/response_id/selector pair permit candidate signal
+decoding. Variant compatibility and source filters are not verified.
+No bus access, writes, clearing, or active routines are implemented.
+The manufacturer view lists normalized-field coverage and ambiguous pairs
+and provides a DDT project-specific offline variant review plan.
+EV-Batterie und Ladeverlauf analyzes normalized EV records, complete cell
+sets, repeated extrema, temperature observations and approximate energy
+from known-sign power samples. Intervals exceeding 30 s are excluded by
+default. This is not a capacity, SOH or HV safety assessment.
+RDKS-Sensorhistorie groups standalone samples and receiver ring appearances
+separately by sensor ID, retains source hashes and snapshot times, and can
+save operator-confirmed wheel positions for a named wheel set. No automatic
+wheel or vehicle assignment, no programming. Seven new simulated
+QualityLab cases exercise these offline paths.
+Protocol references: https://uds.readthedocs.io/en/stable/pages/knowledge_base/service.html
+and https://docs.kernel.org/6.15/networking/iso15765-2.html .
