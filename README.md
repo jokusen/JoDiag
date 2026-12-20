@@ -1354,3 +1354,20 @@ conservative confidence and the union of existing diagnostic backends; other
 nonempty field conflicts block reconciliation. Existing explicit FIN links can
 be merged only without collisions. Checked replacement retains the original
 file and requires its reviewed fingerprint. No historical FIN enrollment.
+
+### Shared offline diagnostic response core
+
+The virtual full-vehicle scan uses a common response validator for physical
+short KWP frames and classic normal-addressing ISO-TP (explicit 11/29-bit
+CAN identifiers). The validator checks the source, service/selector, frame
+integrity, unique response, and nonempty data; pending and negative replies
+remain distinct. Only bounded read selectors are accepted. This is not a
+general live communication backend or a vehicle-specific decoder.
+
+The offline recorded-communication viewer rechecks read-only transactions
+in supported Renault iCarsoft SCN recordings. Tester-assembled CAN payloads
+remain explicitly separate from actual ISO-TP frames and require matching
+recorded address-configuration candidates. Unclassified or unsupported
+transactions stay unresolved; write and session services are excluded.
+The result omits payload values (including VINs), keeps source hashes and
+record numbers, and never opens hardware or transmits a request.

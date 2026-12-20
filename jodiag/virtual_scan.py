@@ -7,7 +7,7 @@ Only the in-memory bus is permitted; never replay these commands on a car.
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from . import (auto_vehicle,can_replay,renault_vin,renault_reads,identity_lab,
-               ddt_offline,ddt_fault_response,ddt_lab,diagnostic_payload,obdb_decode)
+               ddt_offline,ddt_fault_response,ddt_lab,diagnostic_payload,obdb_decode,diagnostic_core)
 from .kwp_lab import frame
 from .simulator import SimTransport
 
@@ -94,16 +94,14 @@ class Bus:
         return frames(a,payload)
 
 def payload(bus,raw,a,service,prefix):
-    if bus.transport=="kwp":
-        text,nrc=renault_reads.unwrap(raw,a,service,prefix)
-        if nrc is not None:raise SessionFailure("negative_response")
-        return bytes.fromhex(text)
-    result=can_replay.reassemble(raw)
-    if len(result)!=1 or result[0][0]!=a:raise SessionFailure("source_mismatch")
-    p=result[0][1]
-    if len(p)==3 and p[:2]==bytes((0x7f,service)):raise SessionFailure("negative_response")
-    if not p.startswith(prefix):raise SessionFailure("response_mismatch")
-    return p
+    request={0x17:b"\x17\xff\x00",0x19:b"\x19\x02\xff"}.get(service,bytes([service])+prefix[1:])
+    q=bus.rows[bus.active][0]
+    try:r=diagnostic_core.review(bus.transport,q,a,request,raw)
+    except diagnostic_core.ResponseError as exc:
+        if exc.status in ("invalid_frame","truncated_payload"):raise ValueError(str(exc)) from exc
+        raise SessionFailure(exc.status) from exc
+    if r["status"]!="positive_response":raise SessionFailure(r["status"])
+    return r["payload"]
 
 def run(model,scenario="normal",*,cancelled=lambda:False):
     if model not in MODELS or scenario not in SCENARIOS:raise ValueError("Select known synthetic profile and scenario")
