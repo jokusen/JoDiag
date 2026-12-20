@@ -1469,3 +1469,27 @@ health flag is recorded and replayed. Six additional simulated scenarios
 cover the fixed protocols 4–9. No hardware qualification is implied.
 References: https://icanhack.nl/knowledge-base/diagnostics/obd-ii/
 and https://www.dashlogic.com/docs/technical/obdii_pids .
+
+### Advanced standard monitor and vehicle information inventory
+
+The optional advanced inventory reads Mode 06 monitor support pages and
+up to twelve advertised test IDs; CAN records retain MID, TID, UASID,
+raw value and both limits. Only UASID 24 has a qualified numeric comparison
+in this implementation; all others retain raw values without a pass/fail
+claim. Legacy KWP Mode 06 retains the component and limit-type bits and
+raw data. Mode 05 uses advertised PID 13 sensor positions on KWP only,
+discovers test IDs per sensor, and decodes standard TIDs 01–0A. Other
+test IDs remain raw. At most twelve oxygen result requests are sent;
+deferred IDs are visible. PID 1D sensor layouts are not yet covered.
+Mode 09 inventories advertised information types and reads VIN, calibration
+IDs, CVNs, ECU names and performance counter data. Legacy segmented
+responses require ordered, four-byte segments; advertised message counts
+are cross-checked when available. Legacy IPT payloads remain raw and CAN
+IPT counters are not yet assigned to individual monitor names. Reported
+VIN syntax is checked but does not establish vehicle identity.
+Raw transactions are retained in the private capture, never published.
+The new opt-in is replayed with the original scope; older captures remain
+compatible. Six synthetic scenarios cover protocols 4–9.
+References: https://icanhack.nl/knowledge-base/diagnostics/obd-ii/
+and https://charm.li/Land%20Rover/2008/LR3%20%28LA%29%20V8-4.4L/Repair%20and%20Diagnosis/Powertrain%20Management/Computers%20and%20Control%20Systems/Testing%20and%20Inspection/Monitors%2C%20Trips%2C%20Drive%20Cycles%20and%20Readiness%20Codes/On%20Board%20Monitoring/Mode%20%2406%20Data/
+Hardware qualification is pending; no write, erase or active tests are enabled.
