@@ -3,7 +3,7 @@ import tkinter as tk
 from tkinter import ttk,messagebox
 import queue
 import threading
-from . import auto_vehicle,renault_vin,zoe_vin
+from . import auto_vehicle,renault_vin,zoe_vin,clio_scan
 from .live_run import BAUDS
 
 class AutoDialog:
@@ -27,6 +27,11 @@ class AutoDialog:
         if self.targets:
             self.fallback_button=ttk.Checkbutton(box,text="Clio ABS-FIN-Alternative (experimentell, lokale Referenz)" if "reference" in self.targets[0] else "Renault FIN-Alternative (experimentell, bekannte Steuergeräte)",variable=self.use_fallback)
             self.fallback_button.pack(anchor="w",pady=(8,0))
+        self.use_scan=tk.BooleanVar(value=False)
+        self.scan_profile=self.targets[0] if len(self.targets)==1 and "reference" in self.targets[0] else None
+        if self.scan_profile:
+            self.scan_button=ttk.Checkbutton(box,text="Clio: sechs bekannte Steuergeräte identifizieren (nur lesen)",variable=self.use_scan)
+            self.scan_button.pack(anchor="w",pady=(8,0))
         self.zoe_profile=None
         try:self.zoe_profile=zoe_vin.load()
         except (OSError,ValueError,KeyError) as exc:messagebox.showwarning("Zoe FIN-Profil",str(exc),parent=self.window)
@@ -48,19 +53,24 @@ class AutoDialog:
         except ValueError:baud=0
         if not port or baud not in BAUDS:
             self.status.set("Bitte Adapter-Port und Baudrate auswählen.");return
-        if self.use_fallback.get() and self.use_zoe.get():
+        if sum(bool(x.get()) for x in (self.use_fallback,self.use_zoe,self.use_scan))>1:
             self.status.set("Bitte nur eine Renault-Alternative auswählen.");return
         self.run_button.configure(state="disabled");self.port.configure(state="disabled");self.baud.configure(state="disabled")
         self.status.set("Adapter und Spannung werden geprüft …")
         events=self.events;stop=self.stop
         targets=self.targets if self.use_fallback.get() else []
+        scan=self.scan_profile if self.use_scan.get() else None
+        if self.scan_profile:self.scan_button.configure(state="disabled")
         zoe=self.zoe_profile if self.use_zoe.get() else None
         if self.zoe_profile:self.zoe_button.configure(state="disabled")
         if self.targets:self.fallback_button.configure(state="disabled")
         def run():
             try:
                 notify=lambda s:events.put(("progress",s))
-                result=zoe_vin.identify(port,baud,zoe,confirmed=True,cancelled=stop.is_set,notify=notify) if zoe else auto_vehicle.identify(port,baud,confirmed=True,cancelled=stop.is_set,notify=notify)
+                if scan:
+                    result=clio_scan.run(port,baud,scan,confirmed=True,cancelled=stop.is_set,notify=notify)
+                    result["private_scan_log"]=str(clio_scan.save(result))
+                else:result=zoe_vin.identify(port,baud,zoe,confirmed=True,cancelled=stop.is_set,notify=notify) if zoe else auto_vehicle.identify(port,baud,confirmed=True,cancelled=stop.is_set,notify=notify)
                 if targets:result=renault_vin.fallback(port,baud,result,targets,confirmed=True,cancelled=stop.is_set,notify=notify)
                 events.put(("done",result))
             except Exception as exc:events.put(("error",str(exc)))

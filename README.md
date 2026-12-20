@@ -1273,3 +1273,18 @@ local XML Big-endian layout; it does not establish a complete fault
 memory or a component diagnosis. Live ABS fault-memory testing remains
 separate. ABS wheel-speed and system-status names have curated German
 translations.
+
+### Clio X65: guided identification of six known ECUs
+
+The identification dialog offers an opt-in, read-only Clio scan when the
+locally enrolled ABS reference exists. It checks generic KWP discovery,
+then reads the ABS VIN and compares its CRC and private reference before
+visiting the five other known physical addresses. It uses a fresh bounded
+session and voltage checks per target; missing ECU responses remain
+explicit, and invalid sources, low voltage or failed closure stop the scan.
+Identification candidates do not authorize any additional measurement,
+fault-memory read or write. Exact local index matches are rechecked in the
+XML; nonprintable supplier bytes are preserved without conversion. The
+private scan report records all planned targets and separates successful
+communication from exact definition matches. Six known addresses do not
+prove full vehicle coverage. Integrated live testing remains separate.
