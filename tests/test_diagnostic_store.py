@@ -1,4 +1,5 @@
 import tempfile,unittest,sqlite3
+from contextlib import closing
 from pathlib import Path
 from jodiag import diagnostic_store as s
 from test_icarsoft_history import SAMPLE,encoded
@@ -26,7 +27,8 @@ class StoreTests(unittest.TestCase):
     def test_unknown_database_untouched(self):
         with tempfile.TemporaryDirectory() as d:
             p=Path(d)/"other.sqlite3"
-            with sqlite3.connect(p) as db:db.execute("CREATE TABLE unrelated(a)")
+            with closing(sqlite3.connect(p)) as db:
+                db.execute("CREATE TABLE unrelated(a)");db.commit()
             with self.assertRaises(ValueError):
                 with s.connection(p):pass
-            with sqlite3.connect(p) as db:self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0],0)
+            with closing(sqlite3.connect(p)) as db:self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0],0)
