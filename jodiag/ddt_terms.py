@@ -95,6 +95,19 @@ TERMS={
  "panne memorisee signal absent":("Gespeicherter Fehler: Signal fehlt",None),
  "panne presente et memorisee - signal absent":("Aktueller und gespeicherter Fehler: Signal fehlt",None),
 
+ "vitesse avg":("Radgeschwindigkeit vorne links","abs"),
+ "vitesse avd":("Radgeschwindigkeit vorne rechts","abs"),
+ "vitesse arg":("Radgeschwindigkeit hinten links","abs"),
+ "vitesse ard":("Radgeschwindigkeit hinten rechts","abs"),
+ "etat contact feux de stop":("Bremslichtschalterstatus","abs"),
+ "etat fonction abs":("ABS-Funktionsstatus","abs"),
+ "etat fonction ref":("Status elektronische Bremskraftverteilung","abs"),
+ "tension d alimentation":("Versorgungsspannung","electrical"),
+ "capteur vitesse roue avg":("Raddrehzahlsensor vorne links","abs"),
+ "capteur vitesse roue avd":("Raddrehzahlsensor vorne rechts","abs"),
+ "capteur vitesse roue arg":("Raddrehzahlsensor hinten links","abs"),
+ "capteur vitesse roue ard":("Raddrehzahlsensor hinten rechts","abs"),
+
 }
 def normalize(s):
     return " ".join("".join(c for c in unicodedata.normalize("NFKD",s.casefold()) if not unicodedata.combining(c)).split())

@@ -1264,3 +1264,12 @@ No VIN is returned on disagreement or failed closure. This is a fixed
 VIN-only path, not a scan of all ECUs, and does not write configuration.
 Profiles and historical recordings stay private. Hardware validation of
 the new integrated function is still required.
+
+The offline KWP DTC decoder also supports the observed ABS split-status
+triplet definition. It validates all seven field offsets and sizes and
+preserves the raw status byte, historical/current flags and selected
+standard or specific fault enumeration. The interpretation follows the
+local XML Big-endian layout; it does not establish a complete fault
+memory or a component diagnosis. Live ABS fault-memory testing remains
+separate. ABS wheel-speed and system-status names have curated German
+translations.
