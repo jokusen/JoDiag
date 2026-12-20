@@ -2,7 +2,7 @@
 import argparse,hashlib,json,platform,shutil,subprocess,sys
 from datetime import datetime,timezone
 from pathlib import Path
-from . import test_report
+from . import test_report,combination_lab
 
 def fingerprint(root):
     h=hashlib.sha256()
@@ -32,13 +32,15 @@ def run(folder,*,baseline=None,timeout=120):
     if baseline is not None and runs:
         try:comparison=test_report.compare(test_report.load(baseline),runs[-1])
         except (ValueError,OSError) as exc:error="Baseline: "+str(exc)
+    matrix=combination_lab.coverage([r for r in runs[-1]["scenarios"] if r["scenario"].startswith("matrix_")]) if runs else None
+    matrix_ok=matrix is not None and matrix["passed"]==matrix["expected"] and not any(matrix[k] for k in ("missing","failed","duplicates","invalid","missing_pairs"))
     same=before==fingerprint(root)
-    passed=bool(rc==0 and same and error is None and repeat is not None and all(r["passed"]==r["total"] for r in runs)
+    passed=bool(matrix_ok and rc==0 and same and error is None and repeat is not None and all(r["passed"]==r["total"] for r in runs)
                 and not any(repeat[k] for k in ("regressions","improvements","added","removed"))
                 and (comparison is None or not comparison["regressions"] and not comparison["removed"]))
     result={"schema":"jodiag.local_regression.v1","created_utc":datetime.now(timezone.utc).isoformat(),"python":sys.version.split()[0],"platform":platform.system(),
             "source_and_tests_sha256":before,"source_unchanged":same,"unittest_exit_code":rc,"quality_runs":[{"passed":r["passed"],"total":r["total"]} for r in runs],
-            "repeat_comparison":repeat,"baseline_comparison":comparison,"error":error,"passed":passed,"hardware_access":False,
+            "matrix_coverage":matrix,"repeat_comparison":repeat,"baseline_comparison":comparison,"error":error,"passed":passed,"hardware_access":False,
             "note":"One-shot offline gate; repeat compares scenario outcomes, not byte-identical timestamps or UUIDs."}
     (out/"summary.json").write_text(json.dumps(result,ensure_ascii=False,indent=2),encoding="utf-8")
     return result

@@ -1599,3 +1599,20 @@ baseline scenario, inconsistent repeat results or source change fails the
 gate. Repeatability means matching scenario outcomes, not identical
 timestamps. On Linux the runner uses xvfb-run when available. It is not
 a scheduled service, does not modify source files and performs no upload.
+
+### Configurable cross-domain test matrix
+
+QualityLab / Virtuelle Werkstatt / Kombinationsmatrix executes a full
+factorial matrix of 576 deterministic synthetic configurations:
+two CAN protocols, two or three responders, supply state, temperature
+signal state, communication state (normal/missing/negative), independent
+reference state (available/missing/conflicting), speed state and RF
+reception state. Each configuration exercises the existing OBD inventory
+and workbench decoder, JoMeasure interchange parser, synthetic hypothesis
+review and JoRDKS archive-history reader. No actual RF transmissions,
+physical instrument or ECU network is simulated at the electrical level.
+Each scenario records individual assertions and a stable configuration ID.
+Coverage lists missing, failed, duplicate and invalid configurations plus
+141 pairwise parameter combinations. This measures the declared synthetic
+matrix, not code coverage or real-vehicle compatibility. The local
+regression gate requires full matrix coverage as well as previous tests.
