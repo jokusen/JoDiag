@@ -1301,3 +1301,20 @@ include scaling and enumeration metadata. Unknown enums, missing layouts,
 and negative responses stay visible. A successful candidate decode does
 not establish actual signal meaning or full revision compatibility.
 Private logs and third-party database files are not included in this repo.
+
+### iCarsoft user exports (multi-brand, offline)
+
+JoDiag can import individual history reports and folders of reports, including
+observed formats with optional VIN fields and the additional Check_INFO and
+RULE_INFO sections (reported but not interpreted). Strict VIN enrollment still
+uses the original strict parser. Batch reports are deduplicated by content hash
+and can be saved as private versioned corpora. The historical DTC observation
+index retains brand, package revision, model, ECU, raw code, description and
+source hash; it is not an authoritative fault-code definition database.
+
+The export viewer accepts the observed CSV and Base64/zlib/JSON data stream,
+DTC and combined-display recordings. Numeric measurements retain their source
+units, time and missing values; text states remain text. Empty chunks and
+record-count differences are explicit. Display records remain recorded text,
+not automatically interpreted fault codes or verified ECU identities. No
+proprietary database extraction, vehicle requests or write permissions occur.

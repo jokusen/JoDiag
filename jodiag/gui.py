@@ -30,7 +30,7 @@ from .history import list_reports,read as read_report,compare as compare_reports
 from . import ui_style
 from .ui_results import ResultView
 from .auto_vehicle_gui import AutoDialog
-from . import auto_vehicle, vin_links, icarsoft_history, icarsoft_vin_evidence, icarsoft_scn, ecu_catalog, obdb_decode, scan_plan, virtual_scan, dynamic_lab, hypothesis_lab, knowledge_store, document_review, knowledge_bridge, compatibility
+from . import auto_vehicle, vin_links, icarsoft_history, icarsoft_vin_evidence, icarsoft_scn, ecu_catalog, obdb_decode, scan_plan, virtual_scan, dynamic_lab, hypothesis_lab, knowledge_store, document_review, knowledge_bridge, compatibility, icarsoft_import
 
 class App:
     def __init__(self,root):
@@ -117,7 +117,7 @@ class App:
             ("Datensatz vereinheitlichen",self.dataset_convert),("Datensatz öffnen",self.dataset_open),
             ("Datensatz-Regelprüfung",self.dataset_check),("OBD + Messgerät vergleichen",self.compare_measurement)])
         buttons("Werkstatt",[
-            ("iCarsoft-Bericht importieren",self.icarsoft_history_open),("iCarsoft-Berichte vergleichen",self.icarsoft_compare),("iCarsoft FIN-Protokoll prüfen",self.icarsoft_vin_review),("iCarsoft SCN-Kommunikation untersuchen",self.icarsoft_scn_open),("Werkstattakte anlegen",self.workshop_create),("Werkstattakte bearbeiten",self.workshop_edit),("Vorher / Nachher",self.workshop_compare),
+            ("iCarsoft-Bericht importieren",self.icarsoft_history_open),("iCarsoft Mehrmarken-Historie",self.icarsoft_batch_open),("iCarsoft Messwert-/Diagnoseexport",self.icarsoft_export_open),("iCarsoft-Berichte vergleichen",self.icarsoft_compare),("iCarsoft FIN-Protokoll prüfen",self.icarsoft_vin_review),("iCarsoft SCN-Kommunikation untersuchen",self.icarsoft_scn_open),("Werkstattakte anlegen",self.workshop_create),("Werkstattakte bearbeiten",self.workshop_edit),("Vorher / Nachher",self.workshop_compare),
             ("Diagnosebericht speichern",self.save_diagnostic_report),("Diagnosehistorie",self.history),("Bericht druckbar exportieren",self.print_report)])
         buttons("Fahrzeugsysteme",[
             ("Zoe / EV Messdaten",self.ev_data),("CanZE-Feldprotokoll",self.canze),("CanZE-Fahrprotokoll",self.canze_drive),
@@ -899,11 +899,32 @@ class App:
         q=filedialog.askopenfilename(title="Zugehöriger iCarsoft-Diagnosebericht",filetypes=[("Diagnosehistorie","*.log")])
         if not q:return
         self.safe(lambda:icarsoft_vin_evidence.load(p,q))
+    def icarsoft_batch_open(self):
+        p=filedialog.askdirectory(title="Privater iCarsoft-Historienordner")
+        if not p:return
+        def run():
+            r=icarsoft_import.batch(p)
+            r['private_corpus_path']=str(icarsoft_import.save_corpus(r))
+            self.obd_data=None;self.obd_source=None;self.series=[]
+            return r
+        self.safe(run)
+    def icarsoft_export_open(self):
+        p=filedialog.askopenfilename(title="iCarsoft-Aufzeichnung",filetypes=[("Export","*.csv *.dat")])
+        if not p:return
+        def run():
+            q=Path(p)
+            if q.suffix.lower()==".csv":r=icarsoft_import.csv_record(q)
+            elif q.name.startswith("datastream_"):r=icarsoft_import.stream(q.parent)
+            else:r=icarsoft_import.table(q)
+            self.obd_data=None;self.obd_source=None
+            self.series=icarsoft_import.series(r) if "frames" in r else []
+            return r
+        self.safe(run)
     def icarsoft_history_open(self):
         p=filedialog.askopenfilename(title="Privater iCarsoft-Diagnosebericht",filetypes=[("Diagnosehistorie","*.log"),("Alle Dateien","*")])
         if not p:return
         def run():
-            r=icarsoft_history.load(p)
+            r=icarsoft_history.load(p,multi_brand=True)
             self.obd_data=None;self.obd_source=None;self.series=[]
             self.vehicle.set("")
             self.fields["Projekt"].delete(0,"end")
