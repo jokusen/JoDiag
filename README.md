@@ -1318,3 +1318,14 @@ units, time and missing values; text states remain text. Empty chunks and
 record-count differences are explicit. Display records remain recorded text,
 not automatically interpreted fault codes or verified ECU identities. No
 proprietary database extraction, vehicle requests or write permissions occur.
+
+### Persistent private diagnostic observation store
+
+The multi-brand observation store uses a versioned local SQLite database
+under private/. It retains report provenance, unverified reported-VIN groups,
+scoped historical error observations and imported recordings separately.
+Re-importing the same reports or recordings is idempotent. Searches require
+manufacturer and raw code; ECU and version filters are optional. No observed
+code meaning becomes authoritative and no read/write permission is granted.
+The SQLite backup API produces an integrity-checked independent snapshot.
+GUI entries: Diagnosewissen aktualisieren and Historische Fehlercodes suchen.
