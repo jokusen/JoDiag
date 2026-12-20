@@ -1,0 +1,30 @@
+--- a/jotasks.py
++++ b/jotasks.py
+@@ -46,6 +46,7 @@
+     'git': 'Git-Arbeitsverzeichnisse prüfen',
+     'recovery': 'Datenrettungsstatus prüfen (keine Quellzugriffe)',
+     'jolight_cpu_smoke': 'JoLight CPU-Kamera-Tests ohne Gerätezugriff',
++    'jodiag_development_cycle': 'JoDiag synthetischer Entwicklungszyklus (lokal)',
+ }
+
+
+@@ -145,6 +146,8 @@
+
+
+ def add_job(kind, title='', priority=50, repeat_seconds=0, origin='local', source_ref=None):
++    if kind == 'jodiag_development_cycle' and (origin != 'local' or repeat_seconds):
++        raise ValueError('JoDiag cycle requires a one-shot local job')
+     if kind not in KINDS:
+         raise ValueError('Nicht freigegebener Aufgabentyp')
+     if not isinstance(priority, int) or isinstance(priority, bool) or not 0 <= priority <= 100:
+@@ -195,6 +198,10 @@
+     if kind == 'autopilot_preflight':
+         from autopilot_v1 import run_preflight
+         return run_preflight(cmd)
++    if kind == 'jodiag_development_cycle':
++        return cmd(['nice','-n','15','/usr/bin/python3','-m','jodiag.development_store',
++                    '--db',str(DATA/'jodiag-development.sqlite3'),'--count','64','--compact'],
++                   timeout=90,cwd='/home/musik1/JoDiag',required_success=True)
+     if kind == 'jolight_cpu_smoke':
+         # Static, simulated tests only: no camera discovery, Art-Net or fixture outputs.
+         root = '/home/musik1/JoStage/JoLightAI'

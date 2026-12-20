@@ -65,7 +65,7 @@ def run_all(seeds=SEEDS):
     rows=[]
     for seed in seeds:
         try:rows.append(run(seed))
-        except Exception as exc:rows.append({"scenario":f"explore_seed_{seed:08d}","kind":"simulation","hardware_access":False,"passed":False,"configuration":case(seed),"error":type(exc).__name__+": "+str(exc),"checks":{}})
+        except Exception as exc:rows.append({"scenario":f"explore_seed_{seed:08d}","kind":"simulation","hardware_access":False,"passed":False,"configuration":case(seed),"configuration_sha256":stable_id(case(seed)),"error":type(exc).__name__+": "+str(exc),"checks":{}})
     for model,before,after in REPAIRS:
         for variant in ("resolved","missing","unchanged","unconfirmed","persists"):
             try:rows.append(repair_case(model,before,after,variant))

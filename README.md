@@ -1640,3 +1640,18 @@ The local regression gate now checks the entire fixed exploration corpus.
 for local development automation, with nonzero failure exit and private
 reports. Existing JoTasks production allowlist and service were not changed.
 The worker must be separately qualified before adding this job type.
+
+### Persistent development cycle (local)
+```sh
+python3 -m jodiag.development_store --db private/development.sqlite3 --count 64
+python3 -m jodiag.development_store --db private/development.sqlite3 --status
+```
+The database records synthetic configuration fingerprints, revision-scoped
+outcomes and immutable failed observations. Identical reports are
+idempotent. Subsequent success does not erase earlier failure evidence.
+New seeds prioritize underrepresented combinations of protocol mutation,
+communication state and independent reference state. Shared project tags
+refer to JoDiag's interface tests, not independent JoMeasure or JoRDKS
+hardware or software test suites. The comparison helper checks scenario
+regressions between distinct source revisions; full unit tests and manual
+promotion remain required. Run one cycle at a time; no daemon is installed.
