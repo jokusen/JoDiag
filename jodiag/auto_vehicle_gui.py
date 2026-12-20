@@ -3,7 +3,7 @@ import tkinter as tk
 from tkinter import ttk,messagebox
 import queue
 import threading
-from . import auto_vehicle,renault_vin
+from . import auto_vehicle,renault_vin,zoe_vin
 from .live_run import BAUDS
 
 class AutoDialog:
@@ -15,7 +15,7 @@ class AutoDialog:
         self.worker=None;self.events=queue.Queue();self.stop=threading.Event()
         box=ttk.Frame(self.window,padding=18);box.pack(fill="both",expand=True)
         ttk.Label(box,text="Fahrzeug automatisch erkennen",style="Title.TLabel").pack(anchor="w")
-        ttk.Label(box,text="Fahrzeug steht sicher, Zündung an, Motor aus. Nur lesende Standard-OBD-Abfragen.",wraplength=550).pack(anchor="w",pady=(5,12))
+        ttk.Label(box,text="Fahrzeug steht sicher, Zündung an, Motor aus. Standard-OBD oder ausdrücklich gewählte Renault-FIN-Lesung.",wraplength=550).pack(anchor="w",pady=(5,12))
         self.rows=auto_vehicle.ports()
         ttk.Label(box,text="Serieller USB-Adapter (Port prüfen)").pack(anchor="w")
         self.port=ttk.Combobox(box,values=[r["port"] for r in self.rows],width=35)
@@ -27,6 +27,13 @@ class AutoDialog:
         if self.targets:
             self.fallback_button=ttk.Checkbutton(box,text="Clio ABS-FIN-Alternative (experimentell, lokale Referenz)" if "reference" in self.targets[0] else "Renault FIN-Alternative (experimentell, bekannte Steuergeräte)",variable=self.use_fallback)
             self.fallback_button.pack(anchor="w",pady=(8,0))
+        self.zoe_profile=None
+        try:self.zoe_profile=zoe_vin.load()
+        except (OSError,ValueError,KeyError) as exc:messagebox.showwarning("Zoe FIN-Profil",str(exc),parent=self.window)
+        self.use_zoe=tk.BooleanVar(value=False)
+        if self.zoe_profile:
+            self.zoe_button=ttk.Checkbutton(box,text="Zoe UCH-FIN direkt lesen (lokale Referenz, experimentell)",variable=self.use_zoe)
+            self.zoe_button.pack(anchor="w",pady=(8,0))
         self.status=tk.StringVar(value="Bereit. Keine Fahrzeugabfragen gesendet.")
         ttk.Label(box,textvariable=self.status,wraplength=550).pack(anchor="w",pady=12)
         row=ttk.Frame(box);row.pack(fill="x")
@@ -41,15 +48,19 @@ class AutoDialog:
         except ValueError:baud=0
         if not port or baud not in BAUDS:
             self.status.set("Bitte Adapter-Port und Baudrate auswählen.");return
+        if self.use_fallback.get() and self.use_zoe.get():
+            self.status.set("Bitte nur eine Renault-Alternative auswählen.");return
         self.run_button.configure(state="disabled");self.port.configure(state="disabled");self.baud.configure(state="disabled")
         self.status.set("Adapter und Spannung werden geprüft …")
         events=self.events;stop=self.stop
         targets=self.targets if self.use_fallback.get() else []
+        zoe=self.zoe_profile if self.use_zoe.get() else None
+        if self.zoe_profile:self.zoe_button.configure(state="disabled")
         if self.targets:self.fallback_button.configure(state="disabled")
         def run():
             try:
                 notify=lambda s:events.put(("progress",s))
-                result=auto_vehicle.identify(port,baud,confirmed=True,cancelled=stop.is_set,notify=notify)
+                result=zoe_vin.identify(port,baud,zoe,confirmed=True,cancelled=stop.is_set,notify=notify) if zoe else auto_vehicle.identify(port,baud,confirmed=True,cancelled=stop.is_set,notify=notify)
                 if targets:result=renault_vin.fallback(port,baud,result,targets,confirmed=True,cancelled=stop.is_set,notify=notify)
                 events.put(("done",result))
             except Exception as exc:events.put(("error",str(exc)))

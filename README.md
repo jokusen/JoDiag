@@ -1251,3 +1251,16 @@ user-asserted scope or opted-in general context. The hypothesis
 simulation can optionally attach simulation-only reading context.
 References never change evidence, hypothesis scores or test rankings.
 Real reference material remains separate from synthetic evidence.
+
+### Experimental Zoe UCH VIN alternative
+
+An explicitly selected, locally enrolled Zoe UCH FIN read uses the
+previously observed 745/765 CAN pair, a unique exact BCM95 definition
+and matching historical tester identity/VIN evidence. It bypasses generic
+emissions discovery only when selected. The live read checks adapter
+voltage, exact ECU identifiers, VIN syntax, CRC and the local reference.
+Session end and adapter close must both succeed before accepting identity.
+No VIN is returned on disagreement or failed closure. This is a fixed
+VIN-only path, not a scan of all ECUs, and does not write configuration.
+Profiles and historical recordings stay private. Hardware validation of
+the new integrated function is still required.

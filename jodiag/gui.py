@@ -715,6 +715,8 @@ class App:
             if match["status"]=="local_match":
                 i=next(i for i,v in enumerate(self.vehicles) if v["id"]==match["vehicle"]["id"])
                 self.vehicle.current(i)
+            elif match["status"]=="unknown_vin" and result.get("vin_method")=="zoe_uch_2181":
+                messagebox.showinfo("Zoe erkannt","FIN stimmt mit der lokalen Zoe-Referenz überein. Fahrzeugzuordnung separat anhand der FIN am Fahrzeug bestätigen.",parent=self.root)
             elif match["status"]=="unknown_vin" and (0<=previous<len(self.vehicles) or len(self.vehicles)==1):
                 if previous<0:previous=0
                 candidate=self.vehicles[previous]
