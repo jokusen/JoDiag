@@ -1394,3 +1394,26 @@ available numeric channels for missing samples and extrema, without inventing
 manufacturer limits. Workshop cases may attach a validated JoMeasure-format
 file by hash with explicit operator association; simulation, recorded data and
 calibration provenance stay distinct. No automatic repair verification.
+
+### Unified standard OBD session and evidence-guided fault review
+
+The experimental fixed-protocol runner supports ELM protocol numbers 4–9 in
+the simulated transport: KWP slow/fast and classical CAN with 11/29-bit IDs
+at 250/500 kbit/s. The connection dialog exposes the three additional CAN
+variants; previous live paths remain available. No vehicle requests are sent
+until the operator confirms the stationary read. Adapter-reported voltage,
+explicit protocol (no auto fallback), discovery, advertised PIDs, sources,
+bounded reads and session close are checked. Only completed recordings with
+matching protocol/voltage evidence are accepted by the new replay reader.
+The ELM command reference is https://www.scandoc.org/de/develop/elm327.html .
+Hardware qualification and manufacturer-specific live services are not implied.
+
+The fault review groups generic OBD evidence by ECU and code, proposes
+candidate causes for selected standard DTCs, and retains missing conditions
+and an open other/combined alternative. It does not interpret OEM raw codes
+as generic OBD DTCs. Historical descriptions stay in their exact source
+scope. The optional manual evidence viewer accepts a JSON array with objects
+containing candidate, outcome (supports/contradicts/unknown), source_sha256,
+conditions and note. Conflicting checks remain visible; even supported
+candidates are not verified repairs. Source hashes are operator references,
+not an independent authenticity or calibration proof.

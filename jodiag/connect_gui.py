@@ -9,7 +9,7 @@ import json
 from .live import list_ports, READS, replay_recording
 from .live_run import BAUDS, adapter_check, capture
 from .obd_replay import PIDS, STATE_PIDS
-from . import kwp_live
+from . import kwp_live, unified_live
 from .network import tcp_probe,ble_probe,ble_settings
 from .tcp_transport import TcpTransport,validate_endpoint
 
@@ -54,7 +54,7 @@ class ConnectDialog:
         self.check.pack(fill="x", pady=4)
         ttk.Separator(f).pack(fill="x", pady=8)
         ttk.Label(f, text="Standardisierte OBD-Leseabfragen – Protokoll bewusst wählen").pack(anchor="w")
-        self.protocol=ttk.Combobox(f,values=("CAN 11 Bit / 500 kbit/s","KWP2000 FastInit","KWP2000 5 Baud"),state="readonly",width=30)
+        self.protocol=ttk.Combobox(f,values=("CAN 11 Bit / 500 kbit/s","KWP2000 FastInit","KWP2000 5 Baud","CAN 29 Bit / 500 kbit/s","CAN 11 Bit / 250 kbit/s","CAN 29 Bit / 250 kbit/s"),state="readonly",width=30)
         self.protocol.current(0);self.protocol.pack(anchor="w")
         target_line=ttk.Frame(f);target_line.pack(fill="x",pady=3)
         ttk.Label(target_line,text="FastInit: ECU-Adresse (optional, hex)").pack(side="left")
@@ -204,14 +204,15 @@ class ConnectDialog:
                 kwp_live.validate_target(target)
                 if focused and (target is None or read_dtc or not 1<=len(commands)<=2):
                     raise ValueError("Schnellmodus: Zieladresse, 1–2 PIDs, keine Fehlercodeabfrage")
-            if protocol not in (0,1,2):raise ValueError("Protokoll auswählen")
-            if protocol and mode!="Serial":raise ValueError("KWP aktuell nur seriell")
-            if protocol and multiframe:raise ValueError("CAN Flow Control ist nicht für KWP verfügbar")
+            if protocol not in (0,1,2,3,4,5):raise ValueError("Protokoll auswählen")
+            if protocol in (1,2,3,4,5) and mode!="Serial":raise ValueError("KWP aktuell nur seriell")
+            if protocol in (1,2) and multiframe:raise ValueError("CAN Flow Control ist nicht für KWP verfügbar")
+            if protocol in (3,4,5) and len(commands)>8:raise ValueError("Neue CAN-Protokolle: maximal acht Messparameter")
             if multiframe and not read_dtc:raise ValueError("Mehrteilige Antworten erfordern Fehlercodeabfrage")
             if not messagebox.askyesno("Experimentelle Fahrzeugabfrage",
                 f"Nur bei sicher abgestelltem Fahrzeug und bewusst gewähltem Protokoll: {self.protocol.get()}. Ziel: {target or 'Standard'}, Schnellmodus: {focused}. "
                 "Adapter zuvor prüfen, andere Diagnoseprogramme schließen. Adaptereinstellungen werden geändert. Bei Mehrrahmen sendet der Adapter Flow-Control-Frames. "
-                "Keine Codierung oder Löschfunktion. Wirklich starten?", parent=self.window):
+                "Keine Codierung oder Löschfunktion. Neue CAN-Protokolle nutzen adaptergesteuerte Flow-Control. Wirklich starten?", parent=self.window):
                 return
             path = filedialog.asksaveasfilename(parent=self.window, defaultextension=".jsonl",
                      filetypes=[("Private JoDiag-Aufzeichnung", "*.jsonl")])
@@ -224,7 +225,9 @@ class ConnectDialog:
             self.log_protocol=protocol
             opts={"confirmed":True,"read_dtc":read_dtc,"cancelled":self.stop_event.is_set,
                   "notify":lambda r:self.events.put(("row",r))}
-            if protocol:
+            if protocol in (3,4,5):
+                self.start(lambda:unified_live.capture(port,baud,p,{3:"7",4:"8",5:"9"}[protocol],commands,samples,**opts),True)
+            elif protocol:
                 self.start(lambda:kwp_live.capture(port,baud,p,"fast" if protocol==1 else "slow",commands,samples,target=target,focused=focused,**opts),True)
             else:
                 self.start(lambda:capture(port,baud,p,commands,samples,multiframe=multiframe,**extra,**opts),True)
@@ -270,7 +273,7 @@ class ConnectDialog:
 
     def view(self):
         try:
-            rows = kwp_live.replay(self.log_path) if self.log_protocol else replay_recording(self.log_path)
+            rows = replay_recording(self.log_path)
             if not rows:
                 raise ValueError("Keine abgeschlossenen Messabfragen vorhanden")
             self.on_recording(rows)

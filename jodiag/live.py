@@ -122,6 +122,9 @@ def replay_recording(path):
             if i >= 10000:
                 raise ValueError("Too many transactions")
             row = json.loads(line)
+            if i==0 and row.get("schema")=="jodiag.unified_live.v1":
+                from .unified_live import replay
+                return replay(p)
             if i==0 and row.get("protocol") in ("kwp_fast","kwp_slow"):
                 from .kwp_live import replay
                 return replay(p)

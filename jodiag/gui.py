@@ -30,7 +30,7 @@ from .history import list_reports,read as read_report,compare as compare_reports
 from . import ui_style
 from .ui_results import ResultView
 from .auto_vehicle_gui import AutoDialog
-from . import auto_vehicle, vin_links, icarsoft_history, icarsoft_vin_evidence, icarsoft_scn, ecu_catalog, obdb_decode, scan_plan, virtual_scan, dynamic_lab, hypothesis_lab, knowledge_store, document_review, knowledge_bridge, compatibility, icarsoft_import, diagnostic_store, diagnostic_context, recorded_replay, function_registry
+from . import auto_vehicle, vin_links, icarsoft_history, icarsoft_vin_evidence, icarsoft_scn, ecu_catalog, obdb_decode, scan_plan, virtual_scan, dynamic_lab, hypothesis_lab, knowledge_store, document_review, knowledge_bridge, compatibility, icarsoft_import, diagnostic_store, diagnostic_context, recorded_replay, function_registry, fault_reasoning
 
 class App:
     def __init__(self,root):
@@ -108,7 +108,7 @@ class App:
         buttons("Diagnose",[
             ("Verbinden / prüfen",self.connect),("OBD-Protokoll importieren",self.obd),("Live-Aufzeichnung öffnen",self.recording),
             ("CAN-Protokoll importieren",self.can),("candump-Aufzeichnung",self.can_stream_import),
-            ("Fehlercodes erklären",self.dtc),("Diagnoseassistent",self.diagnosis_assistant),
+            ("Fehlercodes erklären",self.dtc),("Diagnoseassistent",self.diagnosis_assistant),("Fehlerursachen eingrenzen",self.fault_reasoning_open),("Fehlerhypothesen mit Prüfbelegen",self.cause_assessment_open),
             ("Prüfplan aus Aufzeichnung",self.inspection_plan),("Geführte Diagnose",self.guided_diagnosis),("Steuergerätescan vorbereiten",self.scan_review),("Clio-Kompatibilität offline prüfen",self.compatibility_review),("Virtueller Gesamtscan",self.scan_simulation),("Aufgezeichnete Kommunikation offline prüfen",self.recorded_replay_open),("Dynamische Fehlersimulation",self.dynamic_simulation),("Hypothesen prüfen (Simulation)",self.hypothesis_simulation),("Wiederholungsprüfung (Simulation)",self.hypothesis_repeat),("Schnittstellen",lambda:self.show(profiles()))])
         buttons("Messwerte",[
             ("Messwertverlauf",self.chart),("Messwertvergleich",self.multi_chart),("Messwertprüfung",self.check_measurements),
@@ -117,7 +117,7 @@ class App:
             ("Datensatz vereinheitlichen",self.dataset_convert),("Datensatz öffnen",self.dataset_open),
             ("Datensatz-Regelprüfung",self.dataset_check),("OBD + Messgerät vergleichen",self.compare_measurement)])
         buttons("Werkstatt",[
-            ("iCarsoft-Bericht importieren",self.icarsoft_history_open),("iCarsoft Mehrmarken-Historie",self.icarsoft_batch_open),("Diagnosewissen aktualisieren",self.diagnostic_store_import),("Historische Fehlercodes suchen",self.diagnostic_store_search),("Diagnoseberichte zuordnen",self.diagnostic_assignments),("Diagnosequellen im Überblick",self.diagnostic_sources),("Steuergeräte und Funktionen",self.function_registry_open),("Aufzeichnungen automatisch prüfen",self.recording_quality_open),("iCarsoft Messwert-/Diagnoseexport",self.icarsoft_export_open),("iCarsoft-Berichte vergleichen",self.icarsoft_compare),("iCarsoft FIN-Protokoll prüfen",self.icarsoft_vin_review),("iCarsoft SCN-Kommunikation untersuchen",self.icarsoft_scn_open),("Werkstattakte anlegen",self.workshop_create),("Werkstattakte bearbeiten",self.workshop_edit),("Vorher / Nachher",self.workshop_compare),
+            ("iCarsoft-Bericht importieren",self.icarsoft_history_open),("iCarsoft Mehrmarken-Historie",self.icarsoft_batch_open),("Diagnosewissen aktualisieren",self.diagnostic_store_import),("Historische Fehlercodes suchen",self.diagnostic_store_search),("Historische Fehlerbefunde prüfen",self.historical_fault_review),("Diagnoseberichte zuordnen",self.diagnostic_assignments),("Diagnosequellen im Überblick",self.diagnostic_sources),("Steuergeräte und Funktionen",self.function_registry_open),("Aufzeichnungen automatisch prüfen",self.recording_quality_open),("iCarsoft Messwert-/Diagnoseexport",self.icarsoft_export_open),("iCarsoft-Berichte vergleichen",self.icarsoft_compare),("iCarsoft FIN-Protokoll prüfen",self.icarsoft_vin_review),("iCarsoft SCN-Kommunikation untersuchen",self.icarsoft_scn_open),("Werkstattakte anlegen",self.workshop_create),("Werkstattakte bearbeiten",self.workshop_edit),("Vorher / Nachher",self.workshop_compare),
             ("Diagnosebericht speichern",self.save_diagnostic_report),("Diagnosehistorie",self.history),("Bericht druckbar exportieren",self.print_report)])
         buttons("Fahrzeugsysteme",[
             ("Zoe / EV Messdaten",self.ev_data),("CanZE-Feldprotokoll",self.canze),("CanZE-Fahrprotokoll",self.canze_drive),
@@ -234,6 +234,31 @@ class App:
     def multi_chart(self):
         try:MultiChart(self.root,self.series)
         except Exception as e:messagebox.showerror("JoDiag",str(e))
+    def fault_reasoning_open(self):
+        if not self.obd_data:
+            messagebox.showinfo("JoDiag","Zuerst OBD-Aufzeichnung laden");return
+        self.safe(lambda:fault_reasoning.review(self.obd_data))
+    def cause_assessment_open(self):
+        if not self.obd_data:
+            messagebox.showinfo("JoDiag","Zuerst OBD-Aufzeichnung laden");return
+        def run():
+            review=fault_reasoning.review(self.obd_data)
+            findings=review["findings"]
+            if not findings:return review
+            labels=[f"{i+1}: {f['ecu']} / {f['code']}" for i,f in enumerate(findings)]
+            choice=simpledialog.askinteger("Fehlerbefund","Befundnummer: "+", ".join(labels),parent=self.root,minvalue=1,maxvalue=len(findings))
+            if choice is None:return review
+            f=findings[choice-1]
+            path=filedialog.askopenfilename(title="Manuell zugeordnete Prüfbelege (JSON-Liste)",filetypes=[("JSON","*.json")])
+            if not path:return f
+            q=Path(path)
+            if q.stat().st_size>1024*1024:raise ValueError("Prüfbeleg zu groß")
+            observations=json.loads(q.read_text(encoding="utf-8-sig"))
+            if not messagebox.askyesno("Prüfbelege zuordnen",f"Belege gehören zu {f['ecu']} / {f['code']} und den beschriebenen Betriebsbedingungen? Nur manuelle Zuordnung, kein Reparaturnachweis.",parent=self.root):return f
+            return fault_reasoning.assess(f,observations)
+        self.safe(run)
+    def historical_fault_review(self):
+        self.safe(fault_reasoning.history)
     def diagnosis_assistant(self):
         if not self.obd_data:
             messagebox.showinfo("JoDiag","Zuerst OBD-Aufzeichnung laden");return
