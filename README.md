@@ -1576,3 +1576,26 @@ JoMeasure support uses the proposed jodiag.measure.v1 exchange format;
 no physical instrument or native export integration is claimed.
 Six synthetic end-to-end scenarios test the offline workflow.
 No automatic OEM scans, repair verdicts or vehicle requests are added.
+
+### Virtual workshop and local regression gate
+
+QualityLab / Virtuelle Werkstatt runs ten deterministic synthetic scenarios
+with two independent OBD responders, virtual JoMeasure readings, case links
+and synthetic hypothesis discrimination. Includes shared supply evidence,
+temperature disagreement, mixture-pattern ambiguity, missing or conflicting
+evidence, unexpected addresses and disconnects. All values and thresholds
+are invented test fixtures, not a physical digital twin or OEM limits.
+No hardware, private vehicle corpus or programming is involved.
+
+Run a one-shot local regression gate with:
+```sh
+python -m jodiag.local_regression --out private/quality-runs/new-run
+```
+The output folder must be new. It retains the unittest log, two complete
+QualityLab reports and a summary with source/test fingerprint and repeat
+comparison. Optionally compare to a prior QualityLab report using
+`--baseline path/to/quality-2.json`. A failing test, removed/regressed
+baseline scenario, inconsistent repeat results or source change fails the
+gate. Repeatability means matching scenario outcomes, not identical
+timestamps. On Linux the runner uses xvfb-run when available. It is not
+a scheduled service, does not modify source files and performs no upload.

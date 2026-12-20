@@ -32,6 +32,7 @@ from .ui_results import ResultView
 from . import obd_workbench
 from .obd_workbench_gui import WorkbenchDialog
 from .manufacturer_workbench_gui import ManufacturerDialog
+from .network_lab_gui import NetworkDialog
 from . import oem_recordings,ev_workshop,rdks_history,workshop_flow
 from .auto_vehicle_gui import AutoDialog
 from . import auto_vehicle, vin_links, icarsoft_history, icarsoft_vin_evidence, icarsoft_scn, ecu_catalog, obdb_decode, scan_plan, virtual_scan, dynamic_lab, hypothesis_lab, knowledge_store, document_review, knowledge_bridge, compatibility, icarsoft_import, diagnostic_store, diagnostic_context, recorded_replay, function_registry, fault_reasoning, repair_learning, obd_extended
@@ -145,7 +146,7 @@ class App:
             self.filter_frame.columnconfigure(i,weight=1)
         ttk.Button(self.filter_frame,text="Vergleichen",command=self.match).grid(row=1,column=6)
         buttons("QualityLab",[
-            ("Diagnose-Simulation (offline)",self.simulate),("Testbericht speichern",self.save_test_report),("Testberichte vergleichen",self.compare_test_reports),
+            ("Diagnose-Simulation (offline)",self.simulate),("Virtuelle Werkstatt",lambda:NetworkDialog(self.root)),("Testbericht speichern",self.save_test_report),("Testberichte vergleichen",self.compare_test_reports),
             ("Privates Belegpaket erstellen",self.evidence_create),("Belegpaket prüfen",self.evidence_verify),("Belegpaket-Restore testen",self.evidence_restore)])
         searchbar=ttk.Frame(f);searchbar.pack(fill="x",pady=(0,6));self.searchbar=searchbar
         self.actions_visible=True
