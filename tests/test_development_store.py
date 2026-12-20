@@ -34,3 +34,19 @@ class DevelopmentTests(unittest.TestCase):
         self.assertTrue(d.candidate_compare(a,b)["candidate_passed"])
         b["scenarios"][0]["passed"]=False;b["passed"]=0
         self.assertFalse(d.candidate_compare(a,b)["candidate_passed"])
+    def test_concurrent_selection(self):
+        from concurrent.futures import ThreadPoolExecutor
+        d.status(self.p)
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            a,b=list(pool.map(lambda _:d.cycle(self.p,8),range(2)))
+        self.assertFalse(set(a["seeds"])&set(b["seeds"]))
+        self.assertEqual(d.status(self.p)["configurations"],16)
+    def test_failure_replay_keeps_history(self):
+        r=e.run(128);bad={**r,"passed":False,"checks":{**r["checks"],"protocol_rejection":False}}
+        d.ingest(self.p,[bad],"a"*64)
+        a=d.cycle(self.p,4)
+        self.assertEqual(a["replayed_seeds"],[128])
+        self.assertEqual(a["passed"],5)
+        self.assertEqual(len(d.status(self.p)["failed_observations"]),1)
+        b=d.cycle(self.p,4)
+        self.assertEqual(b["replayed_seeds"],[])

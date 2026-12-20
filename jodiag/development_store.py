@@ -39,19 +39,21 @@ def validate_row(r):
     if not isinstance(checks,dict) or any(type(v) is not bool for v in checks.values()) or (r["passed"] and (not checks or not all(checks.values()))) or (not r["passed"] and not r.get("error") and (not checks or all(checks.values()))):raise ValueError("Inconsistent checks")
     return c
 
-def ingest(path,rows,revision,*,projects=PROJECTS):
+def _ingest(con,rows,revision,projects):
     if not isinstance(revision,str) or len(revision)!=64 or any(x not in "0123456789abcdef" for x in revision):raise ValueError("Explicit revision fingerprint required")
     if not 1<=len(rows)<=1000 or not projects or not set(projects)<=set(PROJECTS):raise ValueError("Invalid scope")
     configs=[validate_row(r) for r in rows];ids=[signature(c) for c in configs]
     if len(set(ids))!=len(ids):raise ValueError("Duplicate configurations")
     report_sha=digest({"revision":revision,"rows":rows})
-    with db(path) as con:
-        con.execute("INSERT OR IGNORE INTO reports VALUES(?,?,?,?)",(report_sha,revision,now(),len(rows)))
-        for ident,c,r in zip(ids,configs,rows):
-            con.execute("INSERT OR IGNORE INTO cases VALUES(?,?,?,?)",(ident,c["seed"],canonical(c),now()))
-            for project in projects:con.execute("INSERT OR IGNORE INTO case_projects VALUES(?,?)",(ident,project))
-            con.execute("INSERT OR IGNORE INTO outcomes VALUES(?,?,?,?,?,?)",(ident,revision,report_sha,int(r["passed"]),canonical(r),now()))
+    con.execute("INSERT OR IGNORE INTO reports VALUES(?,?,?,?)",(report_sha,revision,now(),len(rows)))
+    for ident,c,r in zip(ids,configs,rows):
+        con.execute("INSERT OR IGNORE INTO cases VALUES(?,?,?,?)",(ident,c["seed"],canonical(c),now()))
+        for project in projects:con.execute("INSERT OR IGNORE INTO case_projects VALUES(?,?)",(ident,project))
+        con.execute("INSERT OR IGNORE INTO outcomes VALUES(?,?,?,?,?,?)",(ident,revision,report_sha,int(r["passed"]),canonical(r),now()))
     return report_sha
+
+def ingest(path,rows,revision,*,projects=PROJECTS):
+    with db(path) as con:return _ingest(con,rows,revision,projects)
 
 def status(path):
     with db(path) as con:
@@ -65,25 +67,23 @@ def status(path):
         projects={p:con.execute("SELECT count(*) FROM case_projects WHERE project=?",(p,)).fetchone()[0] for p in PROJECTS}
         return {**counts,"project_tags":projects,"project_scope":"Shared synthetic interface tests only; no external project code execution","failed_observations":sorted(failed,key=lambda f:(f["priority"],f["signature"],f["revision"])),"integrity":con.execute("PRAGMA quick_check").fetchone()[0]}
 
-def next_cases(path,count=64):
+def _next_cases(con,count):
     if type(count) is not int or not 1<=count<=256:raise ValueError("Bounded selection required")
-    with db(path) as con:
-        known={x[0] for x in con.execute("SELECT signature FROM cases")}
-        existing=[json.loads(x[0]) for x in con.execute("SELECT config FROM cases")]
-        used={c["seed"] for c in existing}
-    used.update(e.SEEDS)
-    # Prefer underrepresented mutation/boundary combinations among a bounded candidate pool.
+    existing=[json.loads(x[0]) for x in con.execute("SELECT config FROM cases")]
+    known={signature(c) for c in existing}
+    corpus={c["seed"]:c for c in existing}
+    for seed in e.SEEDS:corpus.setdefault(seed,e.case(seed))
+    used=set(corpus)
     frequency={}
-    for c in existing+[e.case(seed) for seed in e.SEEDS]:
+    for c in corpus.values():
         k=(c["mutation"],c["config"]["communication"],c["config"]["reference"])
         frequency[k]=frequency.get(k,0)+1
     start=max(used,default=127)+1
     candidates=[]
     end=min(2**32,start+count*8)
     while len(candidates)<count*4 and start<end:
-        if start not in used:
-            c=e.case(start)
-            if signature(c) not in known:candidates.append(c)
+        c=e.case(start)
+        if signature(c) not in known:candidates.append(c)
         start+=1
     selected=[]
     while candidates and len(selected)<count:
@@ -94,18 +94,29 @@ def next_cases(path,count=64):
         k=(c["mutation"],c["config"]["communication"],c["config"]["reference"]);frequency[k]=frequency.get(k,0)+1
     return selected
 
-def cycle(path,count=64):
+def next_cases(path,count=64):
+    with db(path) as con:return _next_cases(con,count)
+
+def _run_seed(seed):
+    c=e.case(seed)
+    try:return e.run(seed)
+    except Exception as exc:return {"scenario":f"explore_seed_{seed:08d}","kind":"simulation","hardware_access":False,"passed":False,"configuration":c,"configuration_sha256":e.stable_id(c),"checks":{},"error":type(exc).__name__+": "+str(exc)}
+
+def cycle(path,count=64,*,replay_limit=8):
+    if type(replay_limit) is not int or not 0<=replay_limit<=32:raise ValueError("Bounded replay required")
     root=Path(__file__).resolve().parents[1];revision=local_regression.fingerprint(root)
-    seeds=next_cases(path,count)
-    rows=[]
-    for seed in seeds:
-        c=e.case(seed)
-        try:r=e.run(seed)
-        except Exception as exc:r={"scenario":f"explore_seed_{seed:08d}","kind":"simulation","hardware_access":False,"passed":False,"configuration":c,"configuration_sha256":e.stable_id(c),"checks":{},"error":type(exc).__name__+": "+str(exc)}
-        rows.append(r)
-    if not rows or revision!=local_regression.fingerprint(root):raise ValueError("No cases or source changed")
-    report=ingest(path,rows,revision)
-    return {"schema":"jodiag.development_cycle.v1","revision":revision,"report_sha256":report,"executed":len(rows),"passed":sum(r["passed"] for r in rows),"seeds":seeds,"store":status(path),"hardware_access":False}
+    with db(path) as con:
+        # Reserve the writer before selection; no second process can claim the same seeds.
+        con.execute("BEGIN IMMEDIATE")
+        seeds=_next_cases(con,count)
+        # Recheck historical failures on this revision only if not already observed here.
+        pending=[x[0] for x in con.execute("""SELECT DISTINCT c.seed FROM cases c JOIN outcomes o ON c.signature=o.signature
+            WHERE o.passed=0 AND NOT EXISTS(SELECT 1 FROM outcomes n WHERE n.signature=c.signature AND n.revision=?)
+            ORDER BY c.seed LIMIT ?""",(revision,replay_limit))]
+        rows=[_run_seed(s) for s in seeds+pending]
+        if len(seeds)!=count or revision!=local_regression.fingerprint(root):raise ValueError("Incomplete selection or source changed")
+        report=_ingest(con,rows,revision,PROJECTS)
+    return {"schema":"jodiag.development_cycle.v1","revision":revision,"report_sha256":report,"executed":len(rows),"passed":sum(r["passed"] for r in rows),"seeds":seeds,"replayed_seeds":pending,"store":status(path),"hardware_access":False}
 
 def candidate_compare(before,after):
     a=test_report.validate(before);b=test_report.validate(after)

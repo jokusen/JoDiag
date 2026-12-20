@@ -1655,3 +1655,17 @@ refer to JoDiag's interface tests, not independent JoMeasure or JoRDKS
 hardware or software test suites. The comparison helper checks scenario
 regressions between distinct source revisions; full unit tests and manual
 promotion remain required. Run one cycle at a time; no daemon is installed.
+
+### Development rollout readiness
+```sh
+python3 -m jodiag.development_release
+```
+On musik1 this queries the protected managed JoTasks owner's resource
+observation and independent host-receipt reader. It is an informational
+preflight, never a grant or an installer. Use the paired backup options
+to create an exclusive, verified SQLite backup. See
+integrations/managed-owner-plan.md for the dedicated profile contract and
+rollout gates. The historical patch is not suitable for the managed owner.
+Development cycles reserve a SQLite writer before selecting new seeds;
+bounded historical failure replays are kept as additional revision-scoped
+observations, never as automatic failure closure.
