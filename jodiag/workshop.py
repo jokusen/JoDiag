@@ -67,6 +67,11 @@ def validate(case):
             if e["phase"] not in ("before","after") or len(e["sha256"])!=64 or any(c not in "0123456789abcdef" for c in e["sha256"]):
                 raise ValueError("Invalid evidence link")
             text(e["file"],"report file",255)
+        elif kind=="measurement_evidence":
+            if e.get("measurement_kind") not in ("recorded","simulation") or not isinstance(e.get("sha256"),str) or len(e["sha256"])!=64 or any(c not in "0123456789abcdef" for c in e["sha256"]):
+                raise ValueError("Invalid measurement evidence")
+            text(e["file"],"measurement file",255)
+            if e.get("calibration_independently_verified") is not False:raise ValueError("Unverified calibration")
         elif kind=="candidate_analysis":
             if e.get("evidence_scope")!="offline_candidate_only" or not isinstance(e.get("sha256"),str) or len(e["sha256"])!=64 or any(c not in "0123456789abcdef" for c in e["sha256"]):
                 raise ValueError("Invalid candidate evidence")
@@ -107,6 +112,16 @@ def attach_candidate(case,path,note,*,confirmed=False):
     if any(e.get("sha256")==digest for e in case["events"]):raise ValueError("Evidence already attached")
     return append(case,{"kind":"candidate_analysis","evidence_scope":"offline_candidate_only","file":p.name,"sha256":digest,"note":text(note,"candidate note")})
 
+def attach_measurement(case,path,note,*,confirmed=False):
+    if confirmed is not True:raise ValueError("Confirm measurement association")
+    from .function_registry import measurement_evidence
+    validate(case)
+    r=measurement_evidence(path)
+    if any(e.get("sha256")==r["sha256"] for e in case["events"]):raise ValueError("Evidence already attached")
+    return append(case,{"kind":"measurement_evidence","file":r["source_file"],"sha256":r["sha256"],
+        "measurement_kind":r["analysis"]["kind"],"calibration_status":r["analysis"]["calibration_status"],
+        "calibration_independently_verified":False,"note":text(note,"measurement conditions")})
+
 def status(case):
     validate(case)
     latest={}
@@ -117,6 +132,7 @@ def status(case):
             "repair_entries":sum(e["kind"]=="repair" for e in case["events"]),
             "report_links":[e for e in case["events"] if e["kind"]=="report"],
             "candidate_links":[e for e in case["events"] if e["kind"]=="candidate_analysis"],
+            "measurement_links":[e for e in case["events"] if e["kind"]=="measurement_evidence"],
             "repair_verified":False,"note":"Inspection documentation only; completed checks are not certification."}
 
 def load(path):

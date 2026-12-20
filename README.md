@@ -1383,3 +1383,14 @@ Fourteen new synthetic regression cases cover BMW-style and Honda-style
 addressing; these are transport fixtures, not OEM ECU compatibility tests.
 Optional pinned CanZE metadata can identify candidate address-pair matches in
 historical Zoe SCN data without promoting unconfirmed sources to confirmed ones.
+
+### Scoped function registry and measurement evidence
+
+Pinned source functions are grouped by source, scope and address format, with
+unresolved metadata retained separately. Historical system names remain
+separate from reference address groups. Neither a reference nor a historical
+observation authorizes live communication. The recording-quality view checks
+available numeric channels for missing samples and extrema, without inventing
+manufacturer limits. Workshop cases may attach a validated JoMeasure-format
+file by hash with explicit operator association; simulation, recorded data and
+calibration provenance stay distinct. No automatic repair verification.

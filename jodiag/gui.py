@@ -30,7 +30,7 @@ from .history import list_reports,read as read_report,compare as compare_reports
 from . import ui_style
 from .ui_results import ResultView
 from .auto_vehicle_gui import AutoDialog
-from . import auto_vehicle, vin_links, icarsoft_history, icarsoft_vin_evidence, icarsoft_scn, ecu_catalog, obdb_decode, scan_plan, virtual_scan, dynamic_lab, hypothesis_lab, knowledge_store, document_review, knowledge_bridge, compatibility, icarsoft_import, diagnostic_store, diagnostic_context, recorded_replay
+from . import auto_vehicle, vin_links, icarsoft_history, icarsoft_vin_evidence, icarsoft_scn, ecu_catalog, obdb_decode, scan_plan, virtual_scan, dynamic_lab, hypothesis_lab, knowledge_store, document_review, knowledge_bridge, compatibility, icarsoft_import, diagnostic_store, diagnostic_context, recorded_replay, function_registry
 
 class App:
     def __init__(self,root):
@@ -117,7 +117,7 @@ class App:
             ("Datensatz vereinheitlichen",self.dataset_convert),("Datensatz öffnen",self.dataset_open),
             ("Datensatz-Regelprüfung",self.dataset_check),("OBD + Messgerät vergleichen",self.compare_measurement)])
         buttons("Werkstatt",[
-            ("iCarsoft-Bericht importieren",self.icarsoft_history_open),("iCarsoft Mehrmarken-Historie",self.icarsoft_batch_open),("Diagnosewissen aktualisieren",self.diagnostic_store_import),("Historische Fehlercodes suchen",self.diagnostic_store_search),("Diagnoseberichte zuordnen",self.diagnostic_assignments),("Diagnosequellen im Überblick",self.diagnostic_sources),("iCarsoft Messwert-/Diagnoseexport",self.icarsoft_export_open),("iCarsoft-Berichte vergleichen",self.icarsoft_compare),("iCarsoft FIN-Protokoll prüfen",self.icarsoft_vin_review),("iCarsoft SCN-Kommunikation untersuchen",self.icarsoft_scn_open),("Werkstattakte anlegen",self.workshop_create),("Werkstattakte bearbeiten",self.workshop_edit),("Vorher / Nachher",self.workshop_compare),
+            ("iCarsoft-Bericht importieren",self.icarsoft_history_open),("iCarsoft Mehrmarken-Historie",self.icarsoft_batch_open),("Diagnosewissen aktualisieren",self.diagnostic_store_import),("Historische Fehlercodes suchen",self.diagnostic_store_search),("Diagnoseberichte zuordnen",self.diagnostic_assignments),("Diagnosequellen im Überblick",self.diagnostic_sources),("Steuergeräte und Funktionen",self.function_registry_open),("Aufzeichnungen automatisch prüfen",self.recording_quality_open),("iCarsoft Messwert-/Diagnoseexport",self.icarsoft_export_open),("iCarsoft-Berichte vergleichen",self.icarsoft_compare),("iCarsoft FIN-Protokoll prüfen",self.icarsoft_vin_review),("iCarsoft SCN-Kommunikation untersuchen",self.icarsoft_scn_open),("Werkstattakte anlegen",self.workshop_create),("Werkstattakte bearbeiten",self.workshop_edit),("Vorher / Nachher",self.workshop_compare),
             ("Diagnosebericht speichern",self.save_diagnostic_report),("Diagnosehistorie",self.history),("Bericht druckbar exportieren",self.print_report)])
         buttons("Fahrzeugsysteme",[
             ("Zoe / EV Messdaten",self.ev_data),("CanZE-Feldprotokoll",self.canze),("CanZE-Fahrprotokoll",self.canze_drive),
@@ -647,7 +647,7 @@ class App:
         try:
             case=workshop.load(p)
             self.show(workshop.status(case))
-            action=simpledialog.askstring("Werkstattakte","Aktion: step, repair, before, after, candidate (Abbruch: nur ansehen)",parent=self.root)
+            action=simpledialog.askstring("Werkstattakte","Aktion: step, repair, before, after, candidate, measurement (Abbruch: nur ansehen)",parent=self.root)
             if not action:return
             if action=="step":
                 step=simpledialog.askstring("Prüfschritt","Schritt-ID aus Akte",parent=self.root)
@@ -661,6 +661,13 @@ class App:
                 note=simpledialog.askstring("Arbeit","Tatsächlich ausgeführte Arbeit",parent=self.root)
                 if not note:return
                 case=workshop.repair(case,note)
+            elif action=="measurement":
+                r=filedialog.askopenfilename(title="JoMeasure-Messaufzeichnung",filetypes=[("Messdaten JSON","*.json")])
+                if not r:return
+                note=simpledialog.askstring("Messbeleg","Messaufbau, Betriebszustand und Zuordnung dokumentieren",parent=self.root)
+                if not note:return
+                if not messagebox.askyesno("Messbeleg","Datei dieser Werkstattakte zuordnen? Kein unabhängiger Kalibrierungsnachweis.",parent=self.root):return
+                case=workshop.attach_measurement(case,r,note,confirmed=True)
             elif action=="candidate":
                 r=filedialog.askopenfilename(title="Private Offline-Kandidatenanalyse",filetypes=[("JSON","*.json")])
                 if not r:return
@@ -910,6 +917,21 @@ class App:
         def run():
             self.obd_data=None;self.obd_source=None;self.series=[]
             return diagnostic_context.local_assignments()
+        self.safe(run)
+    def function_registry_open(self):
+        def run():
+            self.obd_data=None;self.obd_source=None;self.series=[]
+            r=function_registry.build(default_path().parent/"reference-sources",store=diagnostic_store.path())
+            source=simpledialog.askstring("Quellenfilter","Quellen-ID (leer: Übersicht): "+", ".join(x["id"] for x in r["sources"]),parent=self.root)
+            if source:
+                selector=simpledialog.askstring("Funktionsfilter","Optional: exakter Leseselektor",parent=self.root)
+                return function_registry.search(r,source.strip(),selector.strip() if selector and selector.strip() else None)
+            return {**r,"groups":[{k:v for k,v in g.items() if k!="functions"} for g in r["groups"]]}
+        self.safe(run)
+    def recording_quality_open(self):
+        def run():
+            self.obd_data=None;self.obd_source=None;self.series=[]
+            return function_registry.recording_review()
         self.safe(run)
     def diagnostic_sources(self):
         def run():
