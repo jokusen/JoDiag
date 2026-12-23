@@ -783,3 +783,44 @@ lange Beobachtungszeiten beeinflussen die Zählung.
 Original-iCarsoft-CSV-Dateien weiterhin nicht auf musik1 verfügbar.
 Keine Live-Profiländerung; reale Erprobung und historische
 Wiederholprüfung stehen aus.
+
+## Fahrzeugspezifischer empirischer Istzustand
+
+    python3 -m jodiag.vehicle_baseline --vehicle <fleet-id> --epoch <zustand> --format kwp_session --reference <private-session> --confirm-association --save
+
+Alternativ format icarsoft_csv; beide Erfassungsarten bleiben getrennt.
+Mehrere --reference-Argumente erlauben eine vergleichbare Referenzgruppe.
+--candidate <separate Quelle> vergleicht eine neue Messung mit dieser
+Gruppe; Kandidaten werden niemals automatisch in die Referenz aufgenommen.
+Explizite Zuordnung zum vorhandenen privaten Fahrzeug und zu einer
+Zustandsepoche ist erforderlich. Unverifizierter Istzustand ist kein
+Gesundheitsnachweis. Nach Reparatur neue Epoche auswählen; alte Snapshots
+bleiben erhalten. Die Fahrzeug-/Quellenzuordnung wird nicht unabhängig
+bestätigt. Es gibt keine automatische Änderung der Live-Diagnoseprofile.
+
+KWP-Quelle: vollständig abgeschlossene erfolgreiche Standmessung,
+bestätigter Abschluss, gleiche Zieladresse, Profil, Sollperioden und
+Scheduler. iCarsoft: bereits vorhandener CSV-Importer mit expliziten
+Kanalzuordnungen. Kontext nur aus verfügbaren Werten (Geschwindigkeit
+und Drehzahl max. 10 s alt, Kühlmittel max. 30 s alt), bei CSV aus dem
+angezeigten Rahmen. Keine Interpolation oder Gleichzeitigkeit behauptet.
+Gruppierung nach Bewegung, 500-U/min-Drehzahlband, 20-K-Temperaturband
+und Messkanal. Mindestumfang als experimentelle Regel: drei
+unterschiedliche Quellen mit mindestens fünf Werten je Gruppe.
+Erst dann Vergleich eines Kandidatenmedians mit dem beobachteten
+Min-/Max-Bereich dieser Quellen; kein OEM-Grenzwert, keine
+Ausreißererkennung und keine bestätigte Fehlerursache. Quellenmediane
+werden gleich gewichtet. Identische normalisierte Verläufe oder
+Quellhashes werden nur einmal gezählt, unterschiedliche Quellen
+sind kein Nachweis unabhängiger Fahrten. Überlappende Ausschnitte
+können weiterhin mehrfach zählen.
+
+Privater erster Entwurf für den Clio aus dem bereits archivierten
+echten 60-s-Standtest vom 23.12.2026: 1 Quelle, 6 Kanalgruppen,
+55 zugeordnete und 5 wegen fehlendem Kontext ausgeschlossene
+Messwerte. Alle Gruppen noch insufficient_reference.
+Kein Training auf den noch nicht übertragenen iCarsoft-Originalen.
+Snapshots in private/vehicle-baselines, keine privaten Messdaten
+im öffentlichen Repository. 4 neue Einzeltests und 557 Tests der
+Gesamtsuite bestanden; nach zusätzlicher Pfadprüfung Einzeltests
+erneut bestanden.
