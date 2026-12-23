@@ -664,3 +664,50 @@ historische Wiederholtest mit Originalen steht noch aus.
 kausaler Wiedergabe, CSV-Einheiten, fehlenden Werten, Profilwechsel,
 Rückfall und unverändertem Zeitbudget. Keine reale Messung und keine
 Straßenfreigabe. Laptop blieb ausgeschaltet.
+
+## Ereignisgesteuerte Offline-Messprioritäten
+
+Der optionale Ereignismodus erweitert die adaptive Wiedergabe:
+    python3 -m jodiag.adaptive_study --events --seconds 900
+    python3 -m jodiag.adaptive_study --events --csv <private-iCarsoft-CSV>
+
+Ereignisse werden erst nach dem Eintreffen eines modellierten Messwerts
+ausgelöst. Die experimentellen Schwellen sind 15 kPa Änderung des
+Kollektordrucks zwischen zwei Beobachtungen in höchstens 12 s und
+4 Grad C Kühlmitteltemperaturänderung in höchstens 15 s. Es sind
+keine OEM-Grenzwerte, Fehlercodes oder bestätigten Defekte. Fehlende
+Werte unterbrechen den Vergleich. Vorlauf bis 10 s aus bereits
+verfügbaren Beobachtungen; Nachlauf bis 20 s; 15 s Prioritätsanhebung.
+Unvollständige Nachläufe werden gekennzeichnet. Die Ereignisfenster
+enthalten ausschließlich tatsächlich im Modell abgefragte Werte,
+einschließlich fehlender Werte, keine interpolierten oder zukünftigen
+Beobachtungen.
+
+Druckereignisse bevorzugen Kollektordruck, Last und Drosselklappe,
+Temperaturereignisse den Temperaturkanal. Bei fehlendem/veraltetem
+Motorkontext oder stehendem Motor keine Ereignispriorisierung.
+Nach dem 20-s-Nachlauf folgt eine weitere 20-s-Sperrzeit für neue
+Ereignisse. Wiederholte Auslösungen werden gezählt, nicht nachträglich
+als zusätzliche Ereignisse dargestellt. Überfällige Kanäle können
+bevorzugt werden; dies ist keine garantierte maximale Abtastlücke.
+Gleiche sechs Kanäle, 500 ms Mindestpause, serialisierte
+Spannungsabfragen, keine Live-Profiländerung und keine reale
+Fahrzeugkommunikation.
+
+Synthetischer 900-s-Ereignisverlauf: nominal fünf erkannte Ereignisse
+und sechs unterdrückte Auslösungen; 965 statt 965 Abfragen, 86
+Spannungsabfragen. Mittlerer Kollektordruck-Abstand 7,47 statt 8,16 s,
+größter Abstand 10,71 statt 11,60 s. Temperatur im Mittel 8,71 statt
+8,19 s; Drehzahl 3,38 statt 3,33 s. Bei variabler Latenz 830 statt
+835 Abfragen, 86 Spannungsabfragen, fünf Ereignisse, sechs
+unterdrückte Auslösungen; größter Temperaturabstand 30,11 statt
+31,72 s. Keine allgemeine Verbesserung aller Kanäle oder der
+Buskapazität behauptet. Separater Stresstest: 119 Änderungen,
+3 Ereignisfenster, 116 unterdrückte Auslösungen.
+
+542 Softwaretests auf musik1 bestanden, einschließlich sieben neuer
+Ereignistests. Eine erste Zeitdifferenz-Assertion scheiterte an
+Gleitkommaarithmetik (39,99999999999999 statt 40); Vergleichstoleranz
+angepasst, unveränderte Ereignislogik danach vollständig grün.
+Original-CSV-Dateien noch auf dem ausgeschalteten Laptop;
+historische Prüfung und reale Adaptermessung ausstehend.

@@ -120,17 +120,23 @@ class Planner:
 
 
 class StudySchedule(l.CapacitySchedule):
-    def reweight(self,profile):
-        periods=study.PROFILES[profile]
+    def reweight(self,profile,periods=None):
+        periods=study.PROFILES[profile] if periods is None else periods
         if set(periods)!=set(self.active):raise ValueError("Channel set changed")
         self.active=dict(periods)
         self._budget()
 
 
-def replay(trace,scenario="nominal",adaptive=True):
-    if scenario not in study.SCENARIOS or type(adaptive) is not bool:raise ValueError("Invalid study option")
+def replay(trace,scenario="nominal",adaptive=True,*,events=False):
+    if (scenario not in study.SCENARIOS or type(adaptive) is not bool
+            or type(events) is not bool or events and not adaptive):
+        raise ValueError("Invalid study option")
     schedule=StudySchedule(study.PROFILES["baseline"],0.)
     planner=Planner()
+    event_planner=None
+    if events:
+        from .event_study import EventPlanner
+        event_planner=EventPlanner()
     end_time=trace.times[-1]
     now=0.;next_allowed=l.PREP_PAUSE;next_voltage=l.PREP_VOLTAGE_INTERVAL
     times={k:[] for k in schedule.active}
@@ -138,8 +144,14 @@ def replay(trace,scenario="nominal",adaptive=True):
     requests=voltage_checks=0;previous_end=0.;min_pause=None
     while now<end_time:
         state=planner.update(now) if adaptive else "baseline"
-        schedule.reweight(state)
-        cmd,due=schedule.next(now)
+        periods=None
+        if event_planner is not None:
+            state,periods=event_planner.priority(now,state,planner.samples)
+        schedule.reweight(state,periods)
+        choice=schedule.next(now)
+        if event_planner is not None:
+            choice=event_planner.choose(schedule,max(now,next_allowed),choice)
+        cmd,due=choice
         earliest=max(due,next_allowed,now)
         voltage=max(next_voltage,next_allowed,now)<=earliest and bool(schedule.last)
         started=max(next_voltage,next_allowed,now) if voltage else earliest
@@ -159,6 +171,8 @@ def replay(trace,scenario="nominal",adaptive=True):
             if value is None:missing[cmd]+=1
             # Only the scheduled observation is revealed, and only after reply.
             planner.observe(cmd,value,end)
+            if event_planner is not None:
+                event_planner.observe(cmd,value,started,end)
             schedule.observe(cmd,started,latency+l.PREP_PAUSE)
         next_allowed=end+l.PREP_PAUSE
         previous_end=now=end
@@ -174,7 +188,8 @@ def replay(trace,scenario="nominal",adaptive=True):
             "adaptive":adaptive,"virtual_seconds":end_time,"requests":requests,
             "voltage_checks":voltage_checks,"minimum_observed_pause_s":min_pause,
             "requests_by_profile":dict(profiles),"transitions":planner.transitions if adaptive else [],
-            "channels":channels,"vehicle_requests_sent":0,"road_qualified":False}
+            "channels":channels,"vehicle_requests_sent":0,"road_qualified":False,
+            **({"event_review":event_planner.report(min(previous_end,end_time))} if event_planner is not None else {})}
 
 
 def compare(trace):
@@ -185,8 +200,16 @@ def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--csv",help="Private iCarsoft CSV; optional, otherwise synthetic")
     parser.add_argument("--seconds",type=int,default=900,help="Synthetic duration")
+    parser.add_argument("--events",action="store_true",help="Compare adaptive and event-driven offline replay")
     args=parser.parse_args()
-    trace=csv_trace(args.csv) if args.csv else synthetic_trace(args.seconds)
-    print(json.dumps(compare(trace),indent=2,allow_nan=False))
+    if args.events:
+        from .event_study import synthetic_trace as event_trace
+        trace=csv_trace(args.csv) if args.csv else event_trace(args.seconds)
+        reports=[replay(trace,scenario,True,events=enabled)
+                 for scenario in study.SCENARIOS for enabled in (False,True)]
+    else:
+        trace=csv_trace(args.csv) if args.csv else synthetic_trace(args.seconds)
+        reports=compare(trace)
+    print(json.dumps(reports,indent=2,allow_nan=False))
 
 if __name__=="__main__":main()
