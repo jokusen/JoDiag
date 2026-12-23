@@ -30,6 +30,11 @@ PREP_PAUSE = .5
 PREP_VOLTAGE_INTERVAL = 10.
 TRIAL_SCOPE = "closed_course_trial_v1"
 TRIAL_MAX_SPEED = 15
+# Longer duration is deliberately available only to the synthetic rehearsal.
+REHEARSAL_SCOPE = "offline_long_rehearsal_v1"
+REHEARSAL_SECONDS = 3600
+REHEARSAL_REQUESTS = 6000
+REHEARSAL_SEGMENT_ROWS = 600
 VOLTAGE_MIN = 11.8
 VOLTAGE_MAX = 15.
 # Desired periods in seconds, not guaranteed rates. Serial requests share one bus.
@@ -152,26 +157,33 @@ def capture(port, target, path, *, seconds=60, confirmed=False,
             cancelled=lambda:False, notify=lambda n:None, factory=open_serial,
             kind="recorded", clock=time.monotonic, sleep=time.sleep,
             profile="gesamt", custom=None, segmented=False, motion_trial=False,
-            trial_confirmed=False, ready=lambda:None):
+            trial_confirmed=False, ready=lambda:None, rehearsal=False):
     if type(motion_trial) is not bool or type(trial_confirmed) is not bool:
         raise ValueError("Invalid trial option")
-    if motion_trial and (trial_confirmed is not True or profile!=PREP_PROFILE or segmented):
+    if type(rehearsal) is not bool:
+        raise ValueError("Invalid rehearsal option")
+    if rehearsal and (kind!="simulation" or factory is open_serial or port!="SIM"
+                      or not motion_trial or not segmented):
+        raise ValueError("Long rehearsal requires synthetic segmented transport")
+    if motion_trial and (trial_confirmed is not True or profile!=PREP_PROFILE or (segmented and not rehearsal)):
         raise ValueError("Separate closed-course trial confirmation and proven single-file preparation profile required")
     if trial_confirmed and not motion_trial:raise ValueError("Trial confirmation without trial")
     if type(segmented) is not bool:raise ValueError("Invalid storage option")
     if (confirmed is not True or not isinstance(port,str) or not port.strip()
             or target not in TARGETS or type(seconds) is not int
-            or not 1<=seconds<=MAX_SECONDS):
+            or not 1<=seconds<=(REHEARSAL_SECONDS if rehearsal else MAX_SECONDS)):
         raise ValueError("Standbestätigung, beobachtete ECU-Adresse, Port und 1–300 s erforderlich")
     if (kind not in ("recorded","simulation") or
             (factory is open_serial) != (kind=="recorded")):
         raise ValueError("Transport provenance mismatch")
     requested=profile_periods(profile,custom)
     prep=profile==PREP_PROFILE
-    if prep and (target!="7A" or seconds>PREP_SECONDS):
+    if prep and (target!="7A" or seconds>(REHEARSAL_SECONDS if rehearsal else PREP_SECONDS)):
         raise ValueError("Fahrtest-Vorbereitung nur ECU 7A, maximal 60 s im Stand")
     pause=PREP_PAUSE if prep else MIN_PAUSE
-    limit=PREP_REQUESTS if prep else MAX_REQUESTS
+    limit=REHEARSAL_REQUESTS if rehearsal else PREP_REQUESTS if prep else MAX_REQUESTS
+    segment_rows=REHEARSAL_SEGMENT_ROWS if rehearsal else SEGMENT_ROWS
+    test_scope=REHEARSAL_SCOPE if rehearsal else TRIAL_SCOPE
     if cancelled():
         return {"status":"cancelled_before_start"}
     p=Path(path)
@@ -183,8 +195,8 @@ def capture(port, target, path, *, seconds=60, confirmed=False,
          "duration_limit_s":seconds,"periods_s":requested,"profile":profile,"minimum_pause_s":pause,
         **({"request_limit":limit,"voltage_interval_s":PREP_VOLTAGE_INTERVAL} if prep else {}),
         "stationary_only":not motion_trial,"road_qualified":False,"scheduler":SCHEDULER,
-        **({"test_scope":TRIAL_SCOPE,"observed_speed_limit_kmh":TRIAL_MAX_SPEED} if motion_trial else {}),
-        **({"storage":SEGMENT_FORMAT,"segment_rows":SEGMENT_ROWS} if segmented else {})})
+        **({"test_scope":test_scope,"observed_speed_limit_kmh":TRIAL_MAX_SPEED} if motion_trial else {}),
+        **({"storage":SEGMENT_FORMAT,"segment_rows":segment_rows} if segmented else {})})
     origin=clock()
     count=0
     close_ok=None
@@ -198,7 +210,7 @@ def capture(port, target, path, *, seconds=60, confirmed=False,
     voltage_checks=0
     last_voltage_v=None
     movement_observed=False
-    with (storage.Segments(p,segment_rows=SEGMENT_ROWS,max_rows=limit) if segmented else
+    with (storage.Segments(p,segment_rows=segment_rows,max_rows=limit) if segmented else
           (p/"measurements.jsonl").open("x",encoding="utf-8")) as log, \
          (p/"events.jsonl").open("x",encoding="utf-8") as events:
         def event(name, **kwargs):
@@ -376,7 +388,7 @@ def capture(port, target, path, *, seconds=60, confirmed=False,
             "road_qualified":False,"scheduler":SCHEDULER,"profile":profile,
             "unavailable":sorted(set(requested)-supported),
             "measurement_window_s":measuring_s,
-            **({"test_scope":TRIAL_SCOPE,"movement_observed":movement_observed} if motion_trial else {}),
+            **({"test_scope":test_scope,"movement_observed":movement_observed} if motion_trial else {}),
             **({"measurement_segments":log.entries} if segmented else {}),
             **({"voltage_checks":voltage_checks,"last_adapter_voltage_v":last_voltage_v,
                 "request_limit":limit,"minimum_pause_s":pause} if prep else {}),
@@ -391,7 +403,7 @@ def capture(port, target, path, *, seconds=60, confirmed=False,
 
 
 def demo(path, target="7A", seconds=30, *, cancelled=lambda:False,
-         profile="gesamt", custom=None, segmented=False, motion_trial=False):
+         profile="gesamt", custom=None, segmented=False, motion_trial=False, rehearsal=False):
     """Existing simulator plus virtual scheduler clock; no hardware."""
     from .simulator import SimTransport
     from .kwp_lab import frame
@@ -415,10 +427,14 @@ def demo(path, target="7A", seconds=30, *, cancelled=lambda:False,
         def write(self,data):
             if data==b"010D\r" and "010D" in self.commands:
                 self.replies["010D"]=frame("41 0D 0A",int(target,16))
+            if rehearsal:
+                # Model a measured median response delay, not actual ECU timing.
+                if data.startswith(b"01"):tick[0]+=.218
+                elif data==b"ATRV\r":tick[0]+=.11
             return super().write(data)
     return capture("SIM",target,path,seconds=seconds,confirmed=True,kind="simulation",
                    factory=lambda *_:(TrialTransport if motion_trial else SimTransport)(replies),clock=lambda:tick[0],sleep=sleep,cancelled=cancelled,
-                   profile=profile,custom=custom,segmented=segmented,motion_trial=motion_trial,trial_confirmed=motion_trial)
+                   profile=profile,custom=custom,segmented=segmented,motion_trial=motion_trial,trial_confirmed=motion_trial,rehearsal=rehearsal)
 
 
 def read_measurements(path):
@@ -428,7 +444,10 @@ def read_measurements(path):
     if scope.get("storage") is None:
         if list(p.glob("measurements-*.jsonl")):raise ValueError("Unexpected measurement segments")
         return kwp_live.replay(p/"measurements.jsonl"),[p/"measurements.jsonl"]
-    if scope.get("storage")!=SEGMENT_FORMAT or scope.get("segment_rows")!=SEGMENT_ROWS:
+    rehearsal=scope.get("test_scope")==REHEARSAL_SCOPE
+    if rehearsal and scope.get("kind")!="simulation":raise ValueError("Offline rehearsal only")
+    segment_rows=REHEARSAL_SEGMENT_ROWS if rehearsal else SEGMENT_ROWS
+    if scope.get("storage")!=SEGMENT_FORMAT or scope.get("segment_rows")!=segment_rows:
         raise ValueError("Unknown segment format")
     result_path=p/"result.json"
     manifest=None
@@ -436,18 +455,22 @@ def read_measurements(path):
         result=json.loads(result_path.read_text(encoding="utf-8"))
         manifest=result.get("measurement_segments")
         if not isinstance(manifest,list):raise ValueError("Missing sealed segment manifest")
-    return storage.read(p,segment_rows=SEGMENT_ROWS,max_rows=PREP_REQUESTS if scope.get("profile")==PREP_PROFILE else MAX_REQUESTS,manifest=manifest)
+    return storage.read(p,segment_rows=segment_rows,max_rows=REHEARSAL_REQUESTS if rehearsal else PREP_REQUESTS if scope.get("profile")==PREP_PROFILE else MAX_REQUESTS,manifest=manifest)
 
 
 def analyze(path):
     p=Path(path)
     scope=json.loads((p/"session.json").read_text(encoding="utf-8"))
-    motion_trial=scope.get("test_scope")==TRIAL_SCOPE
+    rehearsal=scope.get("test_scope")==REHEARSAL_SCOPE
+    motion_trial=scope.get("test_scope") in (TRIAL_SCOPE,REHEARSAL_SCOPE)
+    test_scope=REHEARSAL_SCOPE if rehearsal else TRIAL_SCOPE
     if (scope.get("schema")!=SCHEMA or scope.get("kind") not in ("recorded","simulation")
             or scope.get("target") not in TARGETS
             or scope.get("stationary_only") is not (not motion_trial)
             or (not motion_trial and "test_scope" in scope)
-            or (motion_trial and (scope.get("profile")!=PREP_PROFILE or scope.get("observed_speed_limit_kmh")!=TRIAL_MAX_SPEED or scope.get("storage") is not None))):
+            or (motion_trial and (scope.get("profile")!=PREP_PROFILE or scope.get("observed_speed_limit_kmh")!=TRIAL_MAX_SPEED))
+            or (rehearsal and (scope.get("kind")!="simulation" or scope.get("port")!="SIM" or scope.get("storage")!=SEGMENT_FORMAT))
+            or (motion_trial and not rehearsal and scope.get("storage") is not None)):
         raise ValueError("Unbekannte Aufzeichnung")
     profile=scope.get("profile","gesamt")
     if profile=="custom":
@@ -462,15 +485,15 @@ def analyze(path):
     prep=profile==PREP_PROFILE
     if prep:
         if (scope["target"]!="7A" or type(scope.get("duration_limit_s")) is not int
-                or not 1<=scope["duration_limit_s"]<=PREP_SECONDS
-                or scope.get("request_limit")!=PREP_REQUESTS
+                or not 1<=scope["duration_limit_s"]<=(REHEARSAL_SECONDS if rehearsal else PREP_SECONDS)
+                or scope.get("request_limit")!=(REHEARSAL_REQUESTS if rehearsal else PREP_REQUESTS)
                 or scope.get("minimum_pause_s")!=PREP_PAUSE
                 or scope.get("voltage_interval_s")!=PREP_VOLTAGE_INTERVAL
                 or scope.get("road_qualified") is not False):
             raise ValueError("Invalid preparation scope")
         if any(b["elapsed_s"]-a["response_elapsed_s"]<PREP_PAUSE-1e-8 for a,b in zip(rows,rows[1:])):
             raise ValueError("Preparation pause violated")
-    if len(rows)>(PREP_REQUESTS if prep else MAX_REQUESTS) or any(r.get("target")!=scope["target"] for r in rows):
+    if len(rows)>(REHEARSAL_REQUESTS if rehearsal else PREP_REQUESTS if prep else MAX_REQUESTS) or any(r.get("target")!=scope["target"] for r in rows):
         raise ValueError("Aufzeichnung außerhalb des Umfangs")
     if rows and (rows[0]["command"]!="0100" or
                  any(r["command"] not in requested for r in rows[1:])):
@@ -497,7 +520,7 @@ def analyze(path):
     if motion_trial and result is not None:
         speeds=[r["records"][0].get("value") for r in rows[1:] if r["command"]=="010D" and r["status"]=="ok"]
         observed=any(type(v) in (int,float) and 0<v<=TRIAL_MAX_SPEED for v in speeds[1:]) and bool(speeds) and speeds[0]==0
-        if result.get("test_scope")!=TRIAL_SCOPE or result.get("movement_observed") is not observed or result.get("road_qualified") is not False:
+        if result.get("test_scope")!=test_scope or result.get("movement_observed") is not observed or result.get("road_qualified") is not False:
             raise ValueError("Trial result differs")
     if prep:
         checks=[]
@@ -576,7 +599,7 @@ def analyze(path):
             "scheduler":scope.get("scheduler","fixed_v1"),"profile":profile,"intervals":intervals,
             "statuses":dict(Counter(r["status"] for r in rows)),
             "channels":channels,"result":result,"road_qualified":False,
-            **({"test_scope":TRIAL_SCOPE} if motion_trial else {})},series
+            **({"test_scope":test_scope} if motion_trial else {})},series
 
 
 def main():
@@ -593,9 +616,15 @@ def main():
         if action=="record":
             a.add_argument("--port",required=True)
             a.add_argument("--confirm-stationary",action="store_true")
+    a=sub.add_parser("rehearse",help="Eine virtuelle Stunde; kein Fahrzeugzugriff")
+    a.add_argument("out",type=Path)
     a=sub.add_parser("analyze");a.add_argument("path",type=Path)
     args=parser.parse_args()
     if args.action=="analyze":p=args.path
+    elif args.action=="rehearse":
+        p=args.out
+        demo(p,"7A",REHEARSAL_SECONDS,profile=PREP_PROFILE,
+             segmented=True,motion_trial=True,rehearsal=True)
     else:
         p=args.out or drive_logger.new_path()
         if args.action=="demo":demo(p,args.target,args.seconds,profile=args.profile,custom=args.pid,segmented=args.segmented)

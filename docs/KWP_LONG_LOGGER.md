@@ -479,3 +479,41 @@ Offline: normaler Bewegungslauf, initiale Bewegung, gemessene
 Grenzüberschreitung, Spannungsabfall, Verbindungsfehler, fehlende
 Bestätigung/ungültiger Umfang getestet. Simulation 72 Fahrzeuganfragen,
 5 Spannungsprüfungen, Bewegung beobachtet, Sitzung beendet.
+
+## Langzeit-Aufzeichnung: einstündige Offline-Probe des KWP-Loggers
+
+Priorität ab 23.12.2026: durchgehende Fahrdatenaufzeichnung statt weiterer
+OEM-Erweiterungen. Zwei reale iCarsoft-Referenzaufzeichnungen vom selben
+Tag liegen auf dem Laptop privat vor (800 Rahmen mit jeweils 64 Feldern,
+insgesamt 1600 Rahmen). Laut Betreiber ungefähr 15 Minuten je Aufzeichnung;
+der PDF-Export enthält jedoch keine individuellen Rahmenzeitstempel.
+Daraus keine gesicherte PID-Abtastrate oder vollständige Streckenabdeckung
+ableiten. Private Originale und extrahierte Daten bleiben unverändert.
+
+Der neue CLI-Befehl rehearse nutzt denselben capture-Pfad, Scheduler,
+KWP-Parser, Spannungsprüfungen, Sitzungsabschluss und Segment-Schreiber
+wie die bestehenden Aufzeichnungsmodi. Ausschließlich Simulation:
+3600 virtuelle Sekunden, höchstens 6000 Anfragen, je 600 Messzeilen ein
+Segment. Modellierte Antwortdauer 218 ms und ATRV 110 ms. Eine
+synthetische Bewegung nach initialem Stillstand (10 km/h) ist kein
+realer Fahrverlauf. Keine Fahrzeugverbindung, keine wiederholte
+Initialisierung, keine Wiederverbindung. Separater Umfang
+offline_long_rehearsal_v1, kind=simulation, road_qualified=false.
+Realmodus oder umetikettierte Aufzeichnungen werden abgewiesen.
+Beispiel mit neuem privatem Ausgabeordner:
+    python3 -m jodiag.kwp_long_logger rehearse private/hour-rehearsal
+    python3 -m jodiag.kwp_long_logger analyze private/hour-rehearsal
+
+Einstundenprobe auf musik1: 3978 erfolgreiche Anfragen einschließlich
+einmaliger Discovery, 344 Spannungsprüfungen, 7 Segmente, 1977372 Bytes
+einschließlich Metadaten, mindestens 500 ms Pause, bestätigter simulierter
+ATPC-Abschluss. Geschwindigkeits- und Drehzahlkanäle im Modell jeweils
+ca. 3,29 s mittleres Intervall. 511 Softwaretests bestanden; drei
+bestehende zentrale Messarchive mit 726 Anfragen ergeben unveränderte
+Berichte. Keine reale Stunde Adapterbetrieb nachgewiesen.
+Reale Stand- und Testgeländegrenzen unverändert. Kein öffentlicher
+Straßenbetrieb freigegeben. Der Langzeit-Arbeitsumfang ist noch nicht an
+einen realen Transport angeschlossen. Simulationen sind vom tatsächlichen
+Messdatenabgleich ausgeschlossen. Für spätere mehrstündige reale
+Aufzeichnungen sind auch Archiv-/Transfergrenzen getrennt zu prüfen;
+der heutige Test ist kein Nachweis des Transfers eines Langzeitarchivs.
