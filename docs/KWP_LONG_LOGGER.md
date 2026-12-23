@@ -245,3 +245,79 @@ verfügbar sein. Kein CAN-Silent-Nachweis als Ersatz für KWP, kein
 ungeprüftes direktes Anschließen eines TTL-Eingangs an die 12-V-K-Line.
 Die zusätzlichen Softwaretests simulieren Verbindungsverlust und Timeout;
 keine reale Fehlerprovokation am Fahrzeug. Keine Fahrfreigabe daraus.
+
+## 23.12.2026 – Anforderungen statt zusätzlicher Messgeräte
+
+Entscheidung: Kein Oszilloskop oder eigenes K-Line-Messmodul als pauschale
+Voraussetzung für die Entwicklung der Fahrdatenerfassung. Ein solches Gerät
+kann bei einer unabhängigen Untersuchung elektrischer Fehler oder unerwarteter
+Adaptertelegramme helfen, ist aber keine allgemein belegte Voraussetzung
+für die normale emissionsbezogene OBD-Live-Datenaufzeichnung. Die frühere
+Forderung nach einem eigenen K-Line-Messaufbau wird nicht als zwingender
+Beschaffungsschritt weitergeführt.
+
+Quellenprüfung:
+- ISO 14230-4:2000, öffentliche Normübersicht:
+  https://www.iso.org/standard/28826.html
+  Emissionsbezogene KWP2000-OBD-Anforderungen; kein vollständiger Normtext
+  geprüft, keine Konformitätsbescheinigung für JoDiag.
+- Vgate FS USB: https://www.vgatemall.com/products-detail/i-19/
+  Diagnoseadapter, OBD-Kompatibilitätsangaben, Programmierfunktionen.
+  Keine konkrete Freigabe der Kombination Clio, FS r2, MIC3322 V2.3.04
+  und eigener Software gefunden.
+- OBDLink, Get Started with Logs:
+  https://support.obdlink.com/support/solutions/articles/43000709894-get-started-with-logs
+  Dokumentiert automatische Fahrtaufzeichnungen und PID-Abfragen.
+  Beispiel etablierter Praxis, keine Übertragbarkeit der Gerätefreigabe.
+- StVO §§ 22 und 23:
+  https://www.gesetze-im-internet.de/stvo_2013/__22.html
+  https://www.gesetze-im-internet.de/stvo_2013/__23.html
+  Sichere Befestigung, keine Beeinträchtigung der Verkehrssicherheit;
+  JoDiag-Projektregel zusätzlich: keine Bedienung durch den Fahrer in Bewegung.
+
+Erneute Offline-Prüfung der sechs realen gezielten Sitzungen:
+384/384 erfolgreiche Abfragen, ausschließlich 0100 und 15 bekannte
+Mode-01-PIDs, immer dieselbe feste Setupfolge und Zieladresse 7A.
+Kleinster Abstand Antwort zu nächster Anfrage 0,328 s; größter Abstand
+zwischen Anfragestarts 2,485 s; größte aufgezeichnete Antwortdauer
+0,766 s (einschließlich Discovery). Sechs bestätigte ATPC-Abschlüsse.
+Die Host-Aufzeichnungen belegen die gesendeten Anwendungsbefehle und
+empfangenen Antworten, nicht jedes physische Busereignis.
+471/471 bisherige Softwaretests und CI bestanden; keine identischen Tests
+erneut ausgeführt.
+
+Pragmatische Freigabekriterien für einen späteren getrennten Fahrkandidaten:
+1. Konkreten Fahrzeug-/Adapterstand und Eignung für kontinuierliche
+   emissionsbezogene Leseabfragen klären (Herstellerunterlagen, technischer
+   Support oder fachkundige Beurteilung). Keine Hardwareänderung nötig,
+   solange der vorhandene Adapter geeignet ist.
+2. Ausschließlich ein bestätigtes Steuergerät und unterstützte Mode-01-PIDs.
+   Keine Löschung, Codierung, Stellgliedprüfung, OEM-Dienste, parallele
+   Diagnose, automatische Protokollsuche oder Neuverbindung nach Fehler.
+3. Konservative Abfragefrequenz, begrenzte Dauer und Anfragenzahl,
+   kontrollierter Abbruch bei Kommunikations-/Speicherfehlern. Prüfen
+   von Portexklusivität, Schlaf-/Aufwachverhalten, Spannungsüberwachung,
+   fehlenden Antworten und Sitzungsende. Simulationen klar kennzeichnen.
+4. Lokaler Start/Stopp, sicher befestigte Ausrüstung und Kabel außerhalb
+   Pedal-/Airbagbereich, Stromversorgung, keine Fahrerbedienung.
+   Zunächst kontrollierte Umgebung außerhalb öffentlichen Verkehrs,
+   fachkundige Aufsicht, Beobachtung von Warnanzeigen und Verhalten.
+   Neue Warnungen oder Auffälligkeiten: Test sicher beenden und klären.
+5. Nur nach dokumentierter Bewertung des kontrollierten Tests und
+   der verbleibenden Risiken über öffentlichen Fahrbetrieb entscheiden.
+   Keine automatische Freigabe aus erfolgreichen Standabfragen.
+
+Fragen an Vgate (Kontakt laut Produktseite support@vgate.com.cn):
+Unterstützt FS USB r2 mit MIC3322 V2.3.04 kontinuierliche generische
+Mode-01-Abfragen über ISO 14230-4 FastInit im fahrenden Fahrzeug?
+Welche Einschränkungen gelten für die Abfragefrequenz, Sitzungsdauer,
+automatische Wakeups und das Verhalten bei USB-Verbindungsverlust?
+Ist der Adapter für einen solchen Datenlogger bestimmungsgemäß?
+Herstelleranfrage noch nicht versandt; keine Antwort unterstellt.
+
+Nächster praktischer Schritt ohne Neuanschaffung: vorhandenen iCarsoft für
+eine Referenzfahrt nach dessen Anleitung verwenden und Fahrzeugdaten/
+Messintervalle vergleichen; parallel Eignung der konkreten FS-Kombination
+klären. Diese Referenz ist kein Sicherheitsnachweis für JoDiag.
+Der aktuelle Standlogger bleibt unverändert (road_qualified=false).
+Kein realer Bewegungstest durchgeführt, keine Fahrfreigabe erteilt.
