@@ -30,13 +30,16 @@ PREP_PAUSE = .5
 PREP_VOLTAGE_INTERVAL = 10.
 TRIAL_SCOPE = "closed_course_trial_v1"
 TRIAL_MAX_SPEED = 15
-# Longer duration is deliberately available only to the synthetic rehearsal.
+# One-hour limits retained for existing archives and real stationary endurance.
 REHEARSAL_SCOPE = "offline_long_rehearsal_v1"
 REHEARSAL_SECONDS = 3600
 REHEARSAL_REQUESTS = 6000
 REHEARSAL_SEGMENT_ROWS = 600
 ENDURANCE_SCOPE = "stationary_endurance_v1"
 ENDURANCE_SECONDS = REHEARSAL_SECONDS
+# Only the explicit offline rehearsal may exceed the one-hour scope.
+REHEARSAL_MAX_SECONDS = 4*3600
+REHEARSAL_MAX_REQUESTS = 20000
 VOLTAGE_MIN = 11.8
 VOLTAGE_MAX = 15.
 # Desired periods in seconds, not guaranteed rates. Serial requests share one bus.
@@ -155,6 +158,18 @@ def _wait(until, clock, sleep, cancelled):
     return not cancelled()
 
 
+def _duration_limit(rehearsal,endurance,prep):
+    return REHEARSAL_MAX_SECONDS if rehearsal else ENDURANCE_SECONDS if endurance else PREP_SECONDS if prep else MAX_SECONDS
+
+
+def _request_limit(rehearsal,endurance,prep,seconds):
+    if rehearsal:
+        if type(seconds) is not int or not 1<=seconds<=REHEARSAL_MAX_SECONDS:
+            raise ValueError("Invalid offline rehearsal duration")
+        return REHEARSAL_MAX_REQUESTS if seconds>REHEARSAL_SECONDS else REHEARSAL_REQUESTS
+    return REHEARSAL_REQUESTS if endurance else PREP_REQUESTS if prep else MAX_REQUESTS
+
+
 def capture(port, target, path, *, seconds=60, confirmed=False,
             cancelled=lambda:False, notify=lambda n:None, factory=open_serial,
             kind="recorded", clock=time.monotonic, sleep=time.sleep,
@@ -177,17 +192,17 @@ def capture(port, target, path, *, seconds=60, confirmed=False,
     if type(segmented) is not bool:raise ValueError("Invalid storage option")
     if (confirmed is not True or not isinstance(port,str) or not port.strip()
             or target not in TARGETS or type(seconds) is not int
-            or not 1<=seconds<=(REHEARSAL_SECONDS if extended else MAX_SECONDS)):
+            or not 1<=seconds<=(_duration_limit(rehearsal,endurance,False))):
         raise ValueError("Standbestätigung, beobachtete ECU-Adresse, Port und gültige Dauer erforderlich")
     if (kind not in ("recorded","simulation") or
             (factory is open_serial) != (kind=="recorded")):
         raise ValueError("Transport provenance mismatch")
     requested=profile_periods(profile,custom)
     prep=profile==PREP_PROFILE
-    if prep and (target!="7A" or seconds>(REHEARSAL_SECONDS if extended else PREP_SECONDS)):
+    if prep and (target!="7A" or seconds>(_duration_limit(rehearsal,endurance,True))):
         raise ValueError("Vorbereitungsprofil: ECU 7A und für den Modus zulässige Dauer erforderlich")
     pause=PREP_PAUSE if prep else MIN_PAUSE
-    limit=REHEARSAL_REQUESTS if extended else PREP_REQUESTS if prep else MAX_REQUESTS
+    limit=_request_limit(rehearsal,endurance,prep,seconds)
     segment_rows=REHEARSAL_SEGMENT_ROWS if extended else SEGMENT_ROWS
     test_scope=ENDURANCE_SCOPE if endurance else REHEARSAL_SCOPE if rehearsal else TRIAL_SCOPE
     if cancelled():
@@ -454,7 +469,8 @@ def read_measurements(path):
         return kwp_live.replay(p/"measurements.jsonl"),[p/"measurements.jsonl"]
     rehearsal=scope.get("test_scope")==REHEARSAL_SCOPE
     if rehearsal and scope.get("kind")!="simulation":raise ValueError("Offline rehearsal only")
-    extended=rehearsal or scope.get("test_scope")==ENDURANCE_SCOPE
+    endurance=scope.get("test_scope")==ENDURANCE_SCOPE
+    extended=rehearsal or endurance
     segment_rows=REHEARSAL_SEGMENT_ROWS if extended else SEGMENT_ROWS
     if scope.get("storage")!=SEGMENT_FORMAT or scope.get("segment_rows")!=segment_rows:
         raise ValueError("Unknown segment format")
@@ -464,7 +480,7 @@ def read_measurements(path):
         result=json.loads(result_path.read_text(encoding="utf-8"))
         manifest=result.get("measurement_segments")
         if not isinstance(manifest,list):raise ValueError("Missing sealed segment manifest")
-    return storage.read(p,segment_rows=segment_rows,max_rows=REHEARSAL_REQUESTS if extended else PREP_REQUESTS if scope.get("profile")==PREP_PROFILE else MAX_REQUESTS,manifest=manifest)
+    return storage.read(p,segment_rows=segment_rows,max_rows=_request_limit(rehearsal,endurance,scope.get("profile")==PREP_PROFILE,scope.get("duration_limit_s")),manifest=manifest)
 
 
 def analyze(path):
@@ -497,15 +513,15 @@ def analyze(path):
     prep=profile==PREP_PROFILE
     if prep:
         if (scope["target"]!="7A" or type(scope.get("duration_limit_s")) is not int
-                or not 1<=scope["duration_limit_s"]<=(REHEARSAL_SECONDS if extended else PREP_SECONDS)
-                or scope.get("request_limit")!=(REHEARSAL_REQUESTS if extended else PREP_REQUESTS)
+                or not 1<=scope["duration_limit_s"]<=(_duration_limit(rehearsal,endurance,True))
+                or scope.get("request_limit")!=_request_limit(rehearsal,endurance,True,scope.get("duration_limit_s"))
                 or scope.get("minimum_pause_s")!=PREP_PAUSE
                 or scope.get("voltage_interval_s")!=PREP_VOLTAGE_INTERVAL
                 or scope.get("road_qualified") is not False):
             raise ValueError("Invalid preparation scope")
         if any(b["elapsed_s"]-a["response_elapsed_s"]<PREP_PAUSE-1e-8 for a,b in zip(rows,rows[1:])):
             raise ValueError("Preparation pause violated")
-    if len(rows)>(REHEARSAL_REQUESTS if extended else PREP_REQUESTS if prep else MAX_REQUESTS) or any(r.get("target")!=scope["target"] for r in rows):
+    if len(rows)>_request_limit(rehearsal,endurance,prep,scope.get("duration_limit_s")) or any(r.get("target")!=scope["target"] for r in rows):
         raise ValueError("Aufzeichnung außerhalb des Umfangs")
     if rows and (rows[0]["command"]!="0100" or
                  any(r["command"] not in requested for r in rows[1:])):
@@ -630,14 +646,15 @@ def main():
         if action=="record":
             a.add_argument("--port",required=True)
             a.add_argument("--confirm-stationary",action="store_true")
-    a=sub.add_parser("rehearse",help="Eine virtuelle Stunde; kein Fahrzeugzugriff")
+    a=sub.add_parser("rehearse",help="Bis zu vier virtuelle Stunden; kein Fahrzeugzugriff")
     a.add_argument("out",type=Path)
+    a.add_argument("--seconds",type=int,default=REHEARSAL_SECONDS)
     a=sub.add_parser("analyze");a.add_argument("path",type=Path)
     args=parser.parse_args()
     if args.action=="analyze":p=args.path
     elif args.action=="rehearse":
         p=args.out
-        demo(p,"7A",REHEARSAL_SECONDS,profile=PREP_PROFILE,
+        demo(p,"7A",args.seconds,profile=PREP_PROFILE,
              segmented=True,motion_trial=True,rehearsal=True)
     else:
         p=args.out or drive_logger.new_path()

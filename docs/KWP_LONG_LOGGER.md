@@ -580,3 +580,42 @@ Erneuter Durchlauf erkennt bestätigte Kopie. Kein echter SSH-Transfer
 vom ausgeschalteten Laptop und keine reale Fahrzeugmessung. Das Ergebnis
 ist keine Garantie für beliebige Kompressionsraten oder mehrstündige
 Archive. Die bisherige Fahrtestgrenze bleibt unverändert.
+
+## Vier-Stunden-Rehearsal und Offline-Prioritätenstudie
+
+Der bestehende Rehearsal-Befehl kann jetzt bis zu vier virtuelle Stunden
+mit dem tatsächlichen capture-Pfad ausführen:
+    python3 -m jodiag.kwp_long_logger rehearse private/four-hour-rehearsal --seconds 14400
+
+Bis einschließlich 3600 s gelten für ältere Rehearsal-Archive weiterhin
+6000 Anfragen als Obergrenze; darüber sind ausschließlich im synthetischen
+Rehearsal bis zu 20000 Anfragen möglich. Realer Stand-Dauertest weiterhin
+maximal 3600 s / 6000 Anfragen, realer Bewegungstest weiterhin maximal
+60 s / 80 Anfragen. Keine Änderung von Mindestpause, erlaubten PIDs,
+Spannungsprüfungen, Fehlerabbruch oder Wiederverbindungsverhalten.
+Die mehrstündige Simulation wird nicht als reale Aufnahme archiviert.
+
+Vier-Stunden-Probe: 15930 erfolgreiche synthetische Anfragen einschließlich
+einmaliger Discovery, 1375 Spannungsprüfungen, 27 Messsegmente, rund
+7,89 MB einschließlich Metadaten, bestätigter simulierter Abschluss.
+Alle Segmente erneut eingelesen. Kein echter Adapter-Dauernachweis.
+
+Offline-Vergleich der Abfrageprioritäten:
+    python3 -m jodiag.schedule_study --seconds 900
+
+Drei Varianten, zwei deterministische Antwortzeitmodelle. Je 900 s,
+Mindestpause 500 ms, modellierte Antwortzeit 218 ms, bei variable_latency
+jeder zwölfte Fahrzeugrequest 450 ms, Adapter-Spannungsabfrage 110 ms.
+Das Modell verwendet CapacitySchedule, nicht die tatsächliche
+Kommunikation. Beispiel für nominale mittlere Intervalle:
+Baseline Geschwindigkeit/Drehzahl 3,31/3,31 s und Kühlmittel 12,94 s;
+Dynamikpriorität 2,84/2,85 s und Kühlmittel 25,64 s;
+Temperaturpriorität 4,36/4,36 s und Kühlmittel 3,49 s.
+Die Dynamikvariante verbessert Geschwindigkeit/Drehzahl auf Kosten
+anderer Werte; bei variabler Latenz 3,19 statt rund 3,84 s. Keine
+Erhöhung der gesamten Abfragerate behauptet, keine garantierte
+ECU-Aktualisierungsrate. Varianten bleiben reine Planungskandidaten.
+Die bisherigen Live-Profile bleiben unverändert.
+
+529 Softwaretests auf musik1 bestanden. Laptop ausgeschaltet,
+kein Deployment dort und keine neue reale Fahrzeugmessung.
