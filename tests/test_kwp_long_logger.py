@@ -268,3 +268,83 @@ class ProfileTests(unittest.TestCase):
         self.assertGreater(lam["0115"],baseline["0115"])
         self.assertLessEqual(sum(lam.values()),math.ceil(60/.58))
         print("PROFILE_MODEL",dict(baseline),dict(lam))
+
+
+class PreparationTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp=tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.p=Path(self.tmp.name)/"prep"
+        self.t=[0.]
+        self.replies={c:"OK" for c in kwp_live.SETUP+("ATTP5","ATSW00","ATSH817AF1","ATPC")}
+        self.replies.update({"ATI":"ELM327 v2.3","STDI":"vLinker FS r2",
+                             "VTVERS":"MIC3322 V2.3.04","ATRV":"14.2V"})
+        pids={"010D":"41 0D 00","010C":"41 0C 0C 80","0104":"41 04 10",
+              "010B":"41 0B 24","0111":"41 11 20","0105":"41 05 5A"}
+        self.replies.update({k:frame(v,0x7A) for k,v in pids.items()})
+        mask=sum(1<<(32-int(c[2:],16)) for c in pids)
+        self.replies["0100"]=frame("41 00 "+mask.to_bytes(4,"big").hex(),0x7A)
+
+    def capture(self,voltage="14.2V",**kwargs):
+        case=self
+        class Transport(SimTransport):
+            def write(self,data):
+                cmd=data.decode("ascii").removesuffix("\r")
+                if cmd=="ATRV" and "ATRV" in self.commands:
+                    self.replies[cmd]=voltage
+                return super().write(data)
+        self.a=Transport(self.replies)
+        def sleep(n):self.t[0]+=n
+        return l.capture("SIM","7A",self.p,confirmed=True,seconds=60,kind="simulation",
+                         factory=lambda *_:self.a,clock=lambda:self.t[0],sleep=sleep,
+                         profile=l.PREP_PROFILE,**kwargs)
+
+    def test_voltage_monitor_and_limits(self):
+        r=self.capture()
+        self.assertEqual(r["status"],"duration_limit")
+        self.assertGreaterEqual(r["voltage_checks"],4)
+        self.assertLessEqual(r["requests"],l.PREP_REQUESTS)
+        self.assertEqual(r["last_adapter_voltage_v"],14.2)
+        self.assertEqual(self.a.commands.count("ATRV"),r["voltage_checks"]+1)
+        self.assertFalse(r["road_qualified"])
+        report,_=l.analyze(self.p)
+        self.assertEqual(report["profile"],l.PREP_PROFILE)
+        self.assertTrue(report["result"]["close_confirmed"])
+
+    def test_voltage_drop_ends_capture(self):
+        r=self.capture("10.9V")
+        self.assertEqual(r["status"],"adapter_voltage_out_of_range")
+        self.assertEqual(r["voltage_checks"],1)
+        self.assertEqual(self.a.commands[-2:],["ATRV","ATPC"])
+        self.assertTrue(r["close_confirmed"])
+        l.analyze(self.p)
+
+    def test_voltage_missing_ends_capture(self):
+        r=self.capture(None)
+        self.assertEqual(r["status"],"adapter_voltage_unavailable")
+        self.assertEqual(self.a.commands[-2:],["ATRV","ATPC"])
+        self.assertIsNone(r["last_adapter_voltage_v"])
+        l.analyze(self.p)
+
+    def test_candidate_remains_stationary(self):
+        self.replies["010D"]=frame("41 0D 01",0x7A)
+        r=self.capture()
+        self.assertEqual(r["status"],"motion_detected")
+        self.assertNotIn("010C",self.a.commands)
+        self.assertEqual(r["voltage_checks"],0)
+        l.analyze(self.p)
+
+    def test_reject_out_of_scope_before_io(self):
+        for target,seconds in (("6E",60),("7A",61)):
+            with self.assertRaises(ValueError):
+                l.capture("SIM",target,self.p,confirmed=True,seconds=seconds,kind="simulation",
+                          factory=lambda *_:self.fail("Unexpected I/O"),profile=l.PREP_PROFILE)
+        self.assertFalse(self.p.exists())
+
+    def test_reject_negative_in_candidate_without_retry(self):
+        self.replies["010C"]=frame("7F 01 12",0x7A)
+        r=self.capture()
+        self.assertEqual(r["status"],"communication_stop")
+        self.assertEqual(self.a.commands[-2:],["010C","ATPC"])
+        self.assertEqual(r["disabled"],{})
+        l.analyze(self.p)

@@ -77,7 +77,10 @@ class KwpLongDialog:
         custom=self.custom_pids if key=="custom" else None
         periods=logger.profile_periods(key,custom)
         self.custom_button.configure(state="normal" if key=="custom" else "disabled")
-        self.profile_hint.set(f"{len(periods)} gewünschte PIDs; Geschwindigkeit bleibt enthalten. Nur tatsächlich unterstützte Werte werden abgefragt.")
+        if key==logger.PREP_PROFILE:
+            self.profile_hint.set("Nur Stand / ECU 7A / maximal 60 s und 80 Abfragen. Adapterspannung etwa alle 10 s prüfen.")
+        else:
+            self.profile_hint.set(f"{len(periods)} gewünschte PIDs; Geschwindigkeit bleibt enthalten. Nur tatsächlich unterstützte Werte werden abgefragt.")
 
     def choose_custom(self):
         if self.worker is not None:return
@@ -128,6 +131,8 @@ class KwpLongDialog:
                 raise ValueError("Port und Standbedingungen bestätigen")
             profile=self.profile_key();custom=self.custom_pids if profile=="custom" else None
             logger.profile_periods(profile,custom)
+            if profile==logger.PREP_PROFILE and (target!="7A" or seconds>logger.PREP_SECONDS):
+                raise ValueError("Fahrtest-Vorbereitung: nur ECU 7A, maximal 60 s im Stand")
             path=drive_logger.new_path()
         except (ValueError,OSError) as exc:
             messagebox.showerror("Start",str(exc),parent=self.window);return
@@ -209,6 +214,10 @@ class KwpLongDialog:
                f"Zeitsteuerung: {report.get('scheduler','unbekannt')}",
                f"Ausgelassene geplante Zeitfenster: {sum(r.get('missed_slots',{}).values())}",
                f"Deaktivierte Kanäle: {r.get('disabled',{})}",str(self.path),""]
+        if report.get("profile")==logger.PREP_PROFILE:
+            lines += [f"Spannungsprüfungen: {r.get('voltage_checks','unvollständig')}",
+                      f"Letzte Adapterspannung: {r.get('last_adapter_voltage_v')} V",
+                      "Nur Stand; keine Fahrfreigabe."]
         if r.get("final_service_s") is not None:
             lines += [f"Gemessener Zeitbedarf inkl. Pause: {r['final_service_s']:.3f} s",
                       f"Abweichung vom ursprünglichen Soll (Anzahl): {sum(r.get('original_target_shortfall',{}).values())}"]

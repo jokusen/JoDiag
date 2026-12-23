@@ -20,6 +20,13 @@ MAX_SECONDS = 300
 MAX_REQUESTS = 600
 MIN_PAUSE = .3
 TARGETS = ("7A", "6E")  # observed Clio responders; not inferred ECU names
+PREP_PROFILE = "fahrtest"
+PREP_SECONDS = 60
+PREP_REQUESTS = 80
+PREP_PAUSE = .5
+PREP_VOLTAGE_INTERVAL = 10.
+VOLTAGE_MIN = 11.8
+VOLTAGE_MAX = 15.
 # Desired periods in seconds, not guaranteed rates. Serial requests share one bus.
 PERIODS = {"010D": 1.5, "010C": 1.5, "0104": 3, "010B": 4,
            "0111": 4, "010E": 5, "0114": 5, "0115": 5, "0106": 6,
@@ -37,10 +44,12 @@ PROFILES = {
                "010C":4,"0107":15,"0105":10,"0113":30},
     "warmlauf": {"010D":3,"0105":2,"010C":3,"0103":5,"0106":5,
                  "010F":8,"010B":6,"0107":20},
+    # Only already observed standard PIDs; deliberately slow, still stationary.
+    PREP_PROFILE: {"010D":3,"010C":3,"0104":6,"010B":6,"0111":8,"0105":12},
 }
 PROFILE_LABELS = {"gesamt":"Gesamtdiagnose","dynamik":"Fahrtdynamik (Stand)",
                   "lambda":"Lambda / Gemischregelung","warmlauf":"Warmlauf",
-                  "custom":"Benutzerdefiniert"}
+                  "custom":"Benutzerdefiniert",PREP_PROFILE:"Fahrtest-Vorbereitung (Stand)"}
 
 def profile_periods(profile="gesamt", custom=None):
     if not isinstance(profile,str):raise ValueError("Ungültiges Messprofil")
@@ -146,6 +155,11 @@ def capture(port, target, path, *, seconds=60, confirmed=False,
             (factory is open_serial) != (kind=="recorded")):
         raise ValueError("Transport provenance mismatch")
     requested=profile_periods(profile,custom)
+    prep=profile==PREP_PROFILE
+    if prep and (target!="7A" or seconds>PREP_SECONDS):
+        raise ValueError("Fahrtest-Vorbereitung nur ECU 7A, maximal 60 s im Stand")
+    pause=PREP_PAUSE if prep else MIN_PAUSE
+    limit=PREP_REQUESTS if prep else MAX_REQUESTS
     if cancelled():
         return {"status":"cancelled_before_start"}
     p=Path(path)
@@ -154,7 +168,8 @@ def capture(port, target, path, *, seconds=60, confirmed=False,
     p.mkdir(mode=0o700,exist_ok=False)
     drive_logger._json_file(p/"session.json",{
         "schema":SCHEMA,"kind":kind,"target":target,"port":port,"baud":115200,
-        "duration_limit_s":seconds,"periods_s":requested,"profile":profile,"minimum_pause_s":MIN_PAUSE,
+         "duration_limit_s":seconds,"periods_s":requested,"profile":profile,"minimum_pause_s":pause,
+        **({"request_limit":limit,"voltage_interval_s":PREP_VOLTAGE_INTERVAL} if prep else {}),
         "stationary_only":True,"road_qualified":False,"scheduler":SCHEDULER})
     origin=clock()
     count=0
@@ -166,6 +181,8 @@ def capture(port, target, path, *, seconds=60, confirmed=False,
     schedule=None
     sampled=Counter()
     measuring_s=0.
+    voltage_checks=0
+    last_voltage_v=None
     with (p/"measurements.jsonl").open("x",encoding="utf-8") as log, \
          (p/"events.jsonl").open("x",encoding="utf-8") as events:
         def event(name, **kwargs):
@@ -193,14 +210,15 @@ def capture(port, target, path, *, seconds=60, confirmed=False,
                 setup_started=False
                 try:
                     def run():
-                        nonlocal setup_started,supported,schedule,measuring_s
+                        nonlocal setup_started,supported,schedule,measuring_s,voltage_checks,last_voltage_v
                         if cancelled():return "cancelled"
                         info=elm_probe.probe(t)
                         event("adapter",info=info)
+                        last_voltage_v=info["voltage_v"]
                         if (info["device_identity"]!="vLinker FS r2"
                                 or info["firmware"]!="MIC3322 V2.3.04"
                                 or info["voltage_v"] is None
-                                or not 11.8<=info["voltage_v"]<=15):
+                                or not VOLTAGE_MIN<=info["voltage_v"]<=VOLTAGE_MAX):
                             return "adapter_or_voltage_unqualified"
                         for cmd in kwp_live.SETUP+("ATTP5","ATSW00","ATSH81"+target+"F1"):
                             if cancelled():return "cancelled"
@@ -220,31 +238,58 @@ def capture(port, target, path, *, seconds=60, confirmed=False,
                               unavailable=sorted(set(requested)-set(active)))
                         if "010D" not in active:return "stationary_speed_unavailable"
                         if len(active)<2:return "no_profile_measurements"
+                        if prep and set(active)!=set(requested):
+                            return "preparation_pid_missing"
                         # Check speed first; not a vehicle-motion safety interlock.
                         start=clock()
                         deadline=start+seconds
                         schedule=CapacitySchedule(active,start)
-                        next_allowed=start+MIN_PAUSE
+                        next_allowed=start+pause
+                        next_voltage=start+PREP_VOLTAGE_INTERVAL
                         try:
-                            while schedule.active and count<MAX_REQUESTS:
+                            while schedule.active and count<limit:
                                 if cancelled():return "cancelled"
                                 if clock()>=deadline:return "duration_limit"
                                 cmd,due=schedule.next(clock())
                                 earliest=max(due,next_allowed)
+                                # ATRV is adapter-local. Never interleave it with an
+                                # outstanding request or turn it into a vehicle PID.
+                                check_voltage=prep and max(next_voltage,next_allowed)<=earliest and bool(schedule.last)
+                                if check_voltage:
+                                    earliest=max(next_voltage,next_allowed)
                                 if not _wait(min(earliest,deadline),clock,sleep,cancelled):
                                     return "cancelled"
                                 if clock()>=deadline:return "duration_limit"
                                 if shutil.disk_usage(p).free<drive_logger.RESERVE:
                                     return "disk_reserve"
+                                if check_voltage:
+                                    voltage_checks+=1
+                                    voltage_started=clock()-origin
+                                    last_voltage_v=None
+                                    try:
+                                        raw=elm_probe.query(t,"ATRV")
+                                        last_voltage_v=elm_probe.summarize({
+                                            "ATI":info["adapter_identity"],
+                                            "STDI":info["device_identity"],
+                                            "VTVERS":info["firmware"],"ATRV":raw})["voltage_v"]
+                                    except (OSError,ValueError,TimeoutError) as exc:
+                                        event("voltage_check",started_elapsed_s=voltage_started,voltage_v=None,accepted=False,error=type(exc).__name__)
+                                        return "adapter_voltage_unavailable"
+                                    accepted=last_voltage_v is not None and VOLTAGE_MIN<=last_voltage_v<=VOLTAGE_MAX
+                                    event("voltage_check",started_elapsed_s=voltage_started,voltage_v=last_voltage_v,accepted=accepted)
+                                    if not accepted:return "adapter_voltage_out_of_range"
+                                    next_allowed=clock()+pause
+                                    next_voltage=clock()+PREP_VOLTAGE_INTERVAL
+                                    continue
                                 period=schedule.period(cmd)
                                 started=clock()
                                 row=query(t,cmd,due,period)
-                                next_allowed=clock()+MIN_PAUSE
-                                schedule.observe(cmd,started,max(MIN_PAUSE,next_allowed-started))
+                                next_allowed=clock()+pause
+                                schedule.observe(cmd,started,max(pause,next_allowed-started))
                                 sampled[cmd]+=1
                                 if row["status"]!="ok":
                                     rec=row["records"]
-                                    if (cmd!="010D" and row["status"]=="negative_response"
+                                    if (not prep and cmd!="010D" and row["status"]=="negative_response"
                                             and len(rec)==1 and rec[0].get("ecu")==target
                                             and rec[0].get("nrc") in ("12","31")):
                                         disabled[cmd]=rec[0]["nrc"]
@@ -284,6 +329,8 @@ def capture(port, target, path, *, seconds=60, confirmed=False,
             "road_qualified":False,"scheduler":SCHEDULER,"profile":profile,
             "unavailable":sorted(set(requested)-supported),
             "measurement_window_s":measuring_s,
+            **({"voltage_checks":voltage_checks,"last_adapter_voltage_v":last_voltage_v,
+                "request_limit":limit,"minimum_pause_s":pause} if prep else {}),
             "sample_counts":dict(sampled),
             "original_target_shortfall":{k:max(0,int(measuring_s/v)-sampled[k])
                                          for k,v in requested.items() if k in supported},
@@ -336,7 +383,18 @@ def analyze(path):
     if scope.get("periods_s")!=requested:
         raise ValueError("Stored profile differs")
     rows=kwp_live.replay(p/"measurements.jsonl")
-    if len(rows)>MAX_REQUESTS or any(r.get("target")!=scope["target"] for r in rows):
+    prep=profile==PREP_PROFILE
+    if prep:
+        if (scope["target"]!="7A" or type(scope.get("duration_limit_s")) is not int
+                or not 1<=scope["duration_limit_s"]<=PREP_SECONDS
+                or scope.get("request_limit")!=PREP_REQUESTS
+                or scope.get("minimum_pause_s")!=PREP_PAUSE
+                or scope.get("voltage_interval_s")!=PREP_VOLTAGE_INTERVAL
+                or scope.get("road_qualified") is not False):
+            raise ValueError("Invalid preparation scope")
+        if any(b["elapsed_s"]-a["response_elapsed_s"]<PREP_PAUSE-1e-8 for a,b in zip(rows,rows[1:])):
+            raise ValueError("Preparation pause violated")
+    if len(rows)>(PREP_REQUESTS if prep else MAX_REQUESTS) or any(r.get("target")!=scope["target"] for r in rows):
         raise ValueError("Aufzeichnung außerhalb des Umfangs")
     if rows and (rows[0]["command"]!="0100" or
                  any(r["command"] not in requested for r in rows[1:])):
@@ -357,6 +415,33 @@ def analyze(path):
     result=json.loads((p/"result.json").read_text(encoding="utf-8")) if (p/"result.json").is_file() else None
     if result is not None and result.get("requests")!=len(rows):
         raise ValueError("Anzahl der Abfragen stimmt nicht")
+    if prep:
+        checks=[]
+        with (p/"events.jsonl").open(encoding="utf-8") as events:
+            for i,line in enumerate(events):
+                if i>10000:raise ValueError("Too many preparation events")
+                e=json.loads(line)
+                if e.get("event")=="voltage_check":checks.append(e)
+        if result is not None and result.get("voltage_checks")!=len(checks):
+            raise ValueError("Voltage check count differs")
+        traffic=[(r["elapsed_s"],r["response_elapsed_s"]) for r in rows]
+        for i,e in enumerate(checks):
+            began,ended=e.get("started_elapsed_s"),e.get("elapsed_s")
+            if (any(type(t) not in (int,float) or not math.isfinite(t) for t in (began,ended))
+                    or not 0<=began<=ended):
+                raise ValueError("Invalid voltage check timing")
+            traffic.append((began,ended))
+            v=e.get("voltage_v")
+            valid=type(v) in (float,int) and math.isfinite(v) and VOLTAGE_MIN<=v<=VOLTAGE_MAX
+            if type(e.get("accepted")) is not bool or e["accepted"]!=valid:
+                raise ValueError("Invalid voltage check")
+            if not valid and (i!=len(checks)-1 or any(r["elapsed_s"]>=e["elapsed_s"] for r in rows)):
+                raise ValueError("Recording continues after rejected voltage")
+        traffic.sort()
+        if any(b[0]-a[1]<PREP_PAUSE-1e-8 for a,b in zip(traffic,traffic[1:])):
+            raise ValueError("Preparation adapter command pause violated")
+        if any(r["status"]!="ok" for r in rows[:-1]):
+            raise ValueError("Preparation continues after communication failure")
     series=telemetry.obd_series(rows)
     # A missing scheduling window breaks a plotted curve rather than inserting zero.
     by_label={}

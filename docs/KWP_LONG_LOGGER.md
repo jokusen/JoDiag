@@ -321,3 +321,44 @@ Messintervalle vergleichen; parallel Eignung der konkreten FS-Kombination
 klären. Diese Referenz ist kein Sicherheitsnachweis für JoDiag.
 Der aktuelle Standlogger bleibt unverändert (road_qualified=false).
 Kein realer Bewegungstest durchgeführt, keine Fahrfreigabe erteilt.
+
+## Konservativer Fahrtest-Vorbereitungskandidat (nur Stand)
+
+Neues optionales Profil "Fahrtest-Vorbereitung (Stand)" (fahrtest):
+ECU 7A, sechs bereits real beobachtete Mode-01-PIDs (Geschwindigkeit,
+Drehzahl, Last, Saugrohrdruck, Drosselklappe, Kühlmittel), höchstens
+60 s Messfenster, 80 Fahrzeuganfragen einschließlich Discovery.
+Mindestens 500 ms Pause zwischen abgeschlossenen Adapterabfragen und
+der nächsten Mess-/Spannungsabfrage. Gewünschte Intervalle 3/3/6/6/8/12 s;
+adaptive Zeitsteuerung bleibt erhalten. Alle sechs PIDs müssen laut
+Discovery unterstützt werden. Jede negative Antwort oder fehlende
+Antwort beendet den Kandidaten ohne Retry. Die bisherigen fünf Profile
+und deren Messintervalle bleiben unverändert.
+
+Ungefähr alle 10 s wird zusätzlich ATRV ausschließlich zwischen
+vollständig abgeschlossenen Anfragen gesendet. Die letzte beobachtete
+Adapterspannung und jede Prüfung mit Zeitstempeln stehen im Ergebnis.
+11,8–15,0 V sind konservative Projektgrenzen aus dem bisherigen
+Start-Gate, keine bestätigten Renault-Bordnetzgrenzwerte.
+Fehlender, unplausibler oder außerhalb liegender Messwert beendet
+die Sitzung. Das ist keine unterbrechungsfreie Spannungsmessung;
+Spannungstransienten zwischen Abfragen bleiben unentdeckt.
+Die ELM-Dokumentation beschreibt RV als Spannungsabfrage:
+https://www.scandoc.net/en/develop/elm327.html
+Ob der konkrete vLinker die wiederholte ATRV-Abfrage innerhalb einer
+KWP-Sitzung ohne Nebenwirkungen abarbeitet, muss der gezielte
+60-s-Standtest noch zeigen. Kein neues Hardwarekauf-Erfordernis.
+
+Common serial open: POSIX pySerial exclusive=True für kooperierende
+Sessions; Windows verwendet bereits exklusiven COM-Port-Zugriff.
+https://pyserial.readthedocs.io/en/latest/pyserial_api.html
+Andere Adapter am selben Fahrzeug bzw. nicht kooperierende Prozesse
+werden dadurch nicht ausgeschlossen. Kein paralleler Diagnosetester.
+Ein abgebrochener oder blockierter Transport kann das physische
+Sitzungsende weiterhin nicht garantieren; Abschlussstatus prüfen.
+
+Die 60 s begrenzen den Beginn weiterer Messabfragen; Setup,
+noch ausstehende Antwort, Dateisicherung und ATPC kommen hinzu.
+Kein Fahrmodus für reale Bewegung implementiert: Geschwindigkeitsprüfung
+bleibt aktiv. Keine neue OEM-Kommunikation, kein automatisches
+Wiederverbinden. Eignung für Fahrt weiter offen.
