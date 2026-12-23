@@ -619,3 +619,48 @@ Die bisherigen Live-Profile bleiben unverändert.
 
 529 Softwaretests auf musik1 bestanden. Laptop ausgeschaltet,
 kein Deployment dort und keine neue reale Fahrzeugmessung.
+
+## Adaptive Offline-Prioritäten (Betriebszustand)
+
+Das neue Modul adaptive_study verwendet CapacitySchedule und die drei
+bereits verglichenen Offline-Profile. Es wechselt nur die gewünschten
+Intervalle; bisherige Messzeitpunkte und geschätzte Abfragedauer bleiben
+erhalten. Keine neue Fahrzeugkommunikation und keine Änderung der
+produktiven Profile. Ausgewertete Geschwindigkeit, Drehzahl und
+Kühlmitteltemperatur werden erst nach modellierter Antwort sichtbar.
+Bei deutlicher Änderung von Geschwindigkeit (5 km/h) oder Drehzahl
+(300 U/min) innerhalb von 8 s erhält die Dynamik zeitweise Vorrang.
+Bei niedriger Temperatur (<65 Grad C) ohne erkannte Dynamik wird das
+Temperaturprofil bevorzugt; ansonsten bleibt das Basisprofil aktiv.
+12 s Mindestverweilzeit zwischen normalen Profilwechseln, 15 s
+Dynamik-Nachlauf. Bei veralteten/fehlenden notwendigen Beobachtungen
+oder stehendem Motor Rückfall auf Basisprofil. Schwellen sind
+Planungsheuristiken, keine Renault-Sollwerte oder Fehlerkriterien.
+
+    python3 -m jodiag.adaptive_study --seconds 900
+    python3 -m jodiag.adaptive_study --csv <private-iCarsoft-CSV>
+
+Synthetischer 900-s-Verlauf, nominale Antwortzeiten: 965 statt 992
+modellierte Anfragen, 86 Spannungsabfragen, mittlere Intervalle für
+Geschwindigkeit/Drehzahl 3,33/3,33 statt 3,31/3,31 s, Kühlmittel
+8,19 statt 12,94 s. Bei variablen Antwortzeiten 835 statt 855 Anfragen,
+Kühlmittel 9,51 statt 14,64 s. 22 Profilwechsel in beiden adaptiven
+Szenarien. Andere Kanäle werden seltener abgefragt; keine allgemeine
+Steigerung der Buskapazität. Mindestpause weiterhin 500 ms.
+
+CSV-Wiederholtest nutzt vorhandenen Importer, exakte beobachtete
+Anzeigenamen und Einheiten für Geschwindigkeit, Drehzahl,
+Kühlmitteltemperatur und Kollektordruck (mbar nach kPa). Dies sind
+konzeptionelle Vergleichskanäle, keine verifizierte OEM-PID-Zuordnung.
+Nur zuletzt verfügbarer Rahmen (maximal 2 s alt), keine zukünftigen
+Messwerte oder Interpolation, keine erfundenen Last-/Drosselklappenwerte.
+Fehlende Quellwerte werden gezählt. Zeitauflösung und Aktualisierungsrate
+der einzelnen ECU-Felder bleiben unbekannt. Die beiden realen
+CSV-Dateien liegen noch auf dem ausgeschalteten Laptop, nicht auf musik1.
+Der CSV-Pfad wurde mit einer synthetischen Testdatei geprüft; der
+historische Wiederholtest mit Originalen steht noch aus.
+
+535 Softwaretests auf musik1 bestanden, darunter sechs neue Tests zu
+kausaler Wiedergabe, CSV-Einheiten, fehlenden Werten, Profilwechsel,
+Rückfall und unverändertem Zeitbudget. Keine reale Messung und keine
+Straßenfreigabe. Laptop blieb ausgeschaltet.
