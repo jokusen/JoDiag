@@ -28,6 +28,7 @@ class KwpLongDialog:
         self.custom_pids=tuple(logger.PERIODS)
         self.profile_hint=tk.StringVar()
         self.confirm=tk.BooleanVar(value=False)
+        self.segmented=tk.BooleanVar(value=False)
         self.status=tk.StringVar(value="Bereit – keine Fahrzeugverbindung")
         self.series=[]
         self.path=None
@@ -57,6 +58,7 @@ class KwpLongDialog:
         ttk.Label(f,textvariable=self.profile_hint,wraplength=700).pack(anchor="w")
         self.profile_changed()
         ttk.Checkbutton(f,text="Fahrzeug steht sicher im Freien; kein weiteres Diagnoseprogramm aktiv.",variable=self.confirm).pack(anchor="w",pady=8)
+        ttk.Checkbutton(f,text="Segmentierte Speicherung (Einzelmessung)",variable=self.segmented).pack(anchor="w")
         row=ttk.Frame(f);row.pack(fill="x")
         self.start_button=ttk.Button(row,text="Start",command=self.start);self.start_button.pack(side="left")
         self.stop_button=ttk.Button(row,text="Stopp",state="disabled",command=self.stop.set);self.stop_button.pack(side="left",padx=5)
@@ -134,7 +136,7 @@ class KwpLongDialog:
         if self.worker is not None:return
         try:
             mode=self.mode.get();seconds=int(self.seconds.get());target=self.target.get()
-            port=self.port.get();confirmed=self.confirm.get()
+            port=self.port.get();confirmed=self.confirm.get();segmented=self.segmented.get()
             if target not in logger.TARGETS or not 1<=seconds<=logger.MAX_SECONDS:
                 raise ValueError("ECU wählen, Dauer 1–300 s")
             if mode=="record" and (not port or not confirmed):
@@ -154,10 +156,10 @@ class KwpLongDialog:
         self.status.set("Aufzeichnung läuft – Fahrzeug im Stand lassen.")
         def run():
             try:
-                if mode=="demo":logger.demo(path,target,seconds,cancelled=self.stop.is_set,profile=profile,custom=custom)
+                if mode=="demo":logger.demo(path,target,seconds,cancelled=self.stop.is_set,profile=profile,custom=custom,segmented=segmented)
                 else:logger.capture(port,target,path,seconds=seconds,confirmed=confirmed,
                                     cancelled=self.stop.is_set,notify=lambda n:self.messages.put(("progress",n)),
-                                    profile=profile,custom=custom)
+                                    profile=profile,custom=custom,segmented=segmented)
                 self.messages.put(("done",logger.analyze(path)))
             except Exception as exc:self.messages.put(("error",str(exc)))
         self.worker=threading.Thread(target=run);self.worker.start()
@@ -224,6 +226,8 @@ class KwpLongDialog:
                f"Zeitsteuerung: {report.get('scheduler','unbekannt')}",
                f"Ausgelassene geplante Zeitfenster: {sum(r.get('missed_slots',{}).values())}",
                f"Deaktivierte Kanäle: {r.get('disabled',{})}",str(self.path),""]
+        if "measurement_segments" in r:
+            lines.append(f"Geprüfte Messdateisegmente: {len(r['measurement_segments'])}")
         if report.get("profile")==logger.PREP_PROFILE:
             lines += [f"Spannungsprüfungen: {r.get('voltage_checks','unvollständig')}",
                       f"Letzte Adapterspannung: {r.get('last_adapter_voltage_v')} V",

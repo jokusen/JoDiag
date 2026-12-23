@@ -84,3 +84,20 @@ Erst bei tatsächlichem Bedarf gezielt und reversibel konfigurieren.
    konkreter Adaptereignung und getrennten Prüfungen.
 
 Nicht installiert: weitere Programme, Treiber oder Datenbanken.
+
+## Ergänzung: unabhängige Transportprüfung und Lizenz
+
+Die aktuelle upstream-README von Ircama/ELM327-emulator nennt
+CC BY-NC-SA 4.0 (https://github.com/Ircama/ELM327-emulator#license).
+Damit ist eine uneingeschränkte kommerzielle Nutzung nicht zulässig;
+kein Bestandteil des öffentlich frei nutzbaren JoDiag-Codes.
+Eine getrennte nichtkommerzielle Referenzprüfung bleibt grundsätzlich
+möglich, wurde aber nicht installiert oder ausgeführt.
+Stattdessen drei eigene Tests mit Linux-Pseudoterminal (os.openpty,
+keine physische Schnittstelle): fragmentierte Antwort, fehlender Prompt,
+Transportende. Alle bestanden; echte OS-Byteübertragung unabhängig vom
+bisherigen SimTransport, jedoch noch kein vollständiger externer
+ELM-/KWP-Emulator- oder pySerial-Treibertest. Auf Windows POSIX-Tests
+überspringen. Keine zusätzliche Abhängigkeit.
+Die exakte ECU-Softwaredefinition bleibt weiterhin unbestätigt;
+keine neue OEM-Anfrage oder ungeprüfte Datenbank beschafft.

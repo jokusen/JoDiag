@@ -14,10 +14,13 @@ import time
 
 from . import drive_logger, elm_probe, kwp_live, telemetry
 from .live_run import open_serial
+from . import measurement_segments as storage
 
 SCHEMA = "jodiag.kwp_long.v1"
 MAX_SECONDS = 300
 MAX_REQUESTS = 600
+SEGMENT_ROWS = 100
+SEGMENT_FORMAT = 'segmented_jsonl_v1'
 MIN_PAUSE = .3
 TARGETS = ("7A", "6E")  # observed Clio responders; not inferred ECU names
 PREP_PROFILE = "fahrtest"
@@ -146,7 +149,8 @@ def _wait(until, clock, sleep, cancelled):
 def capture(port, target, path, *, seconds=60, confirmed=False,
             cancelled=lambda:False, notify=lambda n:None, factory=open_serial,
             kind="recorded", clock=time.monotonic, sleep=time.sleep,
-            profile="gesamt", custom=None):
+            profile="gesamt", custom=None, segmented=False):
+    if type(segmented) is not bool:raise ValueError("Invalid storage option")
     if (confirmed is not True or not isinstance(port,str) or not port.strip()
             or target not in TARGETS or type(seconds) is not int
             or not 1<=seconds<=MAX_SECONDS):
@@ -170,7 +174,8 @@ def capture(port, target, path, *, seconds=60, confirmed=False,
         "schema":SCHEMA,"kind":kind,"target":target,"port":port,"baud":115200,
          "duration_limit_s":seconds,"periods_s":requested,"profile":profile,"minimum_pause_s":pause,
         **({"request_limit":limit,"voltage_interval_s":PREP_VOLTAGE_INTERVAL} if prep else {}),
-        "stationary_only":True,"road_qualified":False,"scheduler":SCHEDULER})
+        "stationary_only":True,"road_qualified":False,"scheduler":SCHEDULER,
+        **({"storage":SEGMENT_FORMAT,"segment_rows":SEGMENT_ROWS} if segmented else {})})
     origin=clock()
     count=0
     close_ok=None
@@ -183,7 +188,8 @@ def capture(port, target, path, *, seconds=60, confirmed=False,
     measuring_s=0.
     voltage_checks=0
     last_voltage_v=None
-    with (p/"measurements.jsonl").open("x",encoding="utf-8") as log, \
+    with (storage.Segments(p,segment_rows=SEGMENT_ROWS,max_rows=limit) if segmented else
+          (p/"measurements.jsonl").open("x",encoding="utf-8")) as log, \
          (p/"events.jsonl").open("x",encoding="utf-8") as events:
         def event(name, **kwargs):
             _write(events,{"event":name,"elapsed_s":clock()-origin,**kwargs})
@@ -202,7 +208,8 @@ def capture(port, target, path, *, seconds=60, confirmed=False,
             except (OSError,ValueError,TimeoutError) as exc:
                 row.update(status="error",error=type(exc).__name__,records=[{"status":"error"}])
             row["response_elapsed_s"]=clock()-origin
-            _write(log,row)
+            if segmented:log.append(row)
+            else:_write(log,row)
             notify(count)
             return row
         state="idle"
@@ -347,6 +354,7 @@ def capture(port, target, path, *, seconds=60, confirmed=False,
             "road_qualified":False,"scheduler":SCHEDULER,"profile":profile,
             "unavailable":sorted(set(requested)-supported),
             "measurement_window_s":measuring_s,
+            **({"measurement_segments":log.entries} if segmented else {}),
             **({"voltage_checks":voltage_checks,"last_adapter_voltage_v":last_voltage_v,
                 "request_limit":limit,"minimum_pause_s":pause} if prep else {}),
             "sample_counts":dict(sampled),
@@ -360,7 +368,7 @@ def capture(port, target, path, *, seconds=60, confirmed=False,
 
 
 def demo(path, target="7A", seconds=30, *, cancelled=lambda:False,
-         profile="gesamt", custom=None):
+         profile="gesamt", custom=None, segmented=False):
     """Existing simulator plus virtual scheduler clock; no hardware."""
     from .simulator import SimTransport
     from .kwp_lab import frame
@@ -382,7 +390,25 @@ def demo(path, target="7A", seconds=30, *, cancelled=lambda:False,
     def sleep(n):tick[0]+=n
     return capture("SIM",target,path,seconds=seconds,confirmed=True,kind="simulation",
                    factory=lambda *_:SimTransport(replies),clock=lambda:tick[0],sleep=sleep,cancelled=cancelled,
-                   profile=profile,custom=custom)
+                   profile=profile,custom=custom,segmented=segmented)
+
+
+def read_measurements(path):
+    """Read legacy or sealed segmented stationary data without modifying it."""
+    p=Path(path)
+    scope=json.loads((p/"session.json").read_text(encoding="utf-8"))
+    if scope.get("storage") is None:
+        if list(p.glob("measurements-*.jsonl")):raise ValueError("Unexpected measurement segments")
+        return kwp_live.replay(p/"measurements.jsonl"),[p/"measurements.jsonl"]
+    if scope.get("storage")!=SEGMENT_FORMAT or scope.get("segment_rows")!=SEGMENT_ROWS:
+        raise ValueError("Unknown segment format")
+    result_path=p/"result.json"
+    manifest=None
+    if result_path.exists():
+        result=json.loads(result_path.read_text(encoding="utf-8"))
+        manifest=result.get("measurement_segments")
+        if not isinstance(manifest,list):raise ValueError("Missing sealed segment manifest")
+    return storage.read(p,segment_rows=SEGMENT_ROWS,max_rows=PREP_REQUESTS if scope.get("profile")==PREP_PROFILE else MAX_REQUESTS,manifest=manifest)
 
 
 def analyze(path):
@@ -400,7 +426,7 @@ def analyze(path):
         requested=profile_periods(profile)
     if scope.get("periods_s")!=requested:
         raise ValueError("Stored profile differs")
-    rows=kwp_live.replay(p/"measurements.jsonl")
+    rows,_=read_measurements(p)
     prep=profile==PREP_PROFILE
     if prep:
         if (scope["target"]!="7A" or type(scope.get("duration_limit_s")) is not int
@@ -522,6 +548,7 @@ def main():
         a.add_argument("--out",type=Path)
         a.add_argument("--profile",choices=PROFILE_LABELS,default="gesamt")
         a.add_argument("--pid",action="append",choices=PERIODS)
+        a.add_argument("--segmented",action="store_true",help="Segmentierte Standaufzeichnung")
         if action=="record":
             a.add_argument("--port",required=True)
             a.add_argument("--confirm-stationary",action="store_true")
@@ -530,9 +557,9 @@ def main():
     if args.action=="analyze":p=args.path
     else:
         p=args.out or drive_logger.new_path()
-        if args.action=="demo":demo(p,args.target,args.seconds,profile=args.profile,custom=args.pid)
+        if args.action=="demo":demo(p,args.target,args.seconds,profile=args.profile,custom=args.pid,segmented=args.segmented)
         else:capture(args.port,args.target,p,seconds=args.seconds,confirmed=args.confirm_stationary,
-                     profile=args.profile,custom=args.pid)
+                     profile=args.profile,custom=args.pid,segmented=args.segmented)
     report,_=analyze(p)
     print(json.dumps({"path":str(p),**report},ensure_ascii=False,indent=2))
 

@@ -402,3 +402,40 @@ ausgeschlossen. Die neue Speicherlogik ist noch nicht an reale
 Fahrzeugkommunikation angeschlossen. Kein Nachweis eines physischen
 Stromausfalls oder einer USB-Unterbrechung; keine Aenderung von
 USB-Energiespareinstellungen. Diese sind separat zu pruefen.
+
+## Segmentierte Einzel-Standmessung
+
+Der aus der Vier-Stunden-Simulation erprobte Segment-Schreiber ist jetzt
+gemeinsam nutzbar (measurement_segments). Im vorhandenen KWP-Fenster
+steht die optionale Checkbox "Segmentierte Speicherung (Einzelmessung)"
+zur Verfügung. Standard bleibt das bisherige Einzeldateiformat, bis
+der neue Speicherpfad am Fahrzeug separat bestätigt ist. CLI-Option
+--segmented für demo bzw. den ausdrücklich bestätigten Standmodus.
+Der gebündelte Profiltest bleibt unverändert.
+
+Je 100 Messzeilen eine Datei; bei bisher maximal 600 Anfragen höchstens
+sechs Dateien, bei Fahrtest-Vorbereitung weiterhin maximal 80 Anfragen.
+Je Zeile flush/fsync; Abschlussmanifest im Ergebnis enthält Dateinamen,
+Zeilenzahl und SHA256. Kein Überschreiben, keine automatische Reparatur.
+Eine fehlende Ergebnisdatei bleibt unvollständig, abgeschnittene Segmente
+im Standformat werden abgelehnt und unverändert erhalten. Keine Garantie
+gegen jeden physischen Stromausfall; Hashes belegen Konsistenz, keine
+Authentizität. Die Offline-Fahrsimulation nutzt denselben Schreiber mit
+ihren bisherigen 600-Zeilen-Segmenten.
+
+Replay, Auswertung, Archiv-Mapping, Import und Quellhash für die vorhandene
+Synchronisierung berücksichtigen beide Speicherformate. Keine Änderung
+an SSH, Berechtigungen oder Timer. Das Archiv-Roundtrip wurde ausschließlich
+mit einer expliziten synthetischen Testfixture im temporären Verzeichnis
+geprüft, nicht über die reale Transferverbindung. Simulationen werden
+weiterhin vom regulären Archivimport ausgeschlossen.
+
+Erfolgreich geprüft: 300 virtuelle Sekunden mit 600 Anfragen/6 Segmenten,
+identische dekodierte Messwerte im alten und neuen Format, fehlende oder
+veränderte Segmente und Manifest, gemischte Formate, Archiv-Roundtrip und
+Bewegungsabbruch. Die drei vorhandenen zentralen Archive mit 13 Sitzungen
+und zusammen 726 Anfragen ergeben unveränderte gespeicherte Berichte.
+494/494 Linux-Tests bestanden. Kein erneuter Fahrzeugtest. Echte
+Standmessung und automatischer Transfer im neuen Format noch offen.
+Die bestehenden Zeitgrenzen, Abfragepausen, Zieladressen und
+Fahrtsperren bleiben unverändert.

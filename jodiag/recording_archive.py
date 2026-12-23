@@ -22,14 +22,17 @@ STAMP=re.compile(r"fahrt-\d{8}-\d{6}-\d{6}Z")
 LEGACY=re.compile(r"clio-(?:stand|warmlauf)-\d{8}-\d{6}-\d{6}Z\.jsonl")
 
 
+def _measurement_name(name):
+    return name in NAMES or bool(re.fullmatch(r"measurements-\d{4}\.jsonl",name))
+
 def _safe_relative(name):
     if not isinstance(name,str):return False
     parts=name.split("/")
     if len(parts)==1:return bool(LEGACY.fullmatch(name))
     if not STAMP.fullmatch(parts[0]):return False
-    if len(parts)==2:return parts[1] in set(NAMES+BATCH_NAMES)
+    if len(parts)==2:return parts[1] in BATCH_NAMES or _measurement_name(parts[1])
     return (len(parts)==3 and parts[1] in {v["directory"] for v in batch._plan()}
-            and parts[2] in NAMES)
+            and _measurement_name(parts[2]))
 
 
 def _members(p):
@@ -47,7 +50,8 @@ def _members(p):
     r,_=logger.analyze(p)
     if r["kind"]!="recorded" or r["result"] is None:
         raise ValueError("Select completed recorded session")
-    return [p/n for n in NAMES]
+    _,measurements=logger.read_measurements(p)
+    return [p/n for n in ("session.json","events.jsonl","result.json")]+measurements
 
 
 def pack(output, paths, *, confirmed=False):
@@ -127,7 +131,7 @@ def review_session(path):
         series=telemetry.obd_series(rows)
     else:
         report,series=logger.analyze(p)
-        rows=kwp_live.replay(p/"measurements.jsonl")
+        rows,_=logger.read_measurements(p)
     ecus=sorted({r["ecu"] for x in rows for r in x["records"] if r.get("ecu")})
     observations=[]
     for s in series:

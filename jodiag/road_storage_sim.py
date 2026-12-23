@@ -14,6 +14,7 @@ import shutil
 
 from . import drive_logger as d, kwp_long_logger as l, kwp_live as k
 from .kwp_lab import frame
+from .measurement_segments import Segments
 
 SCHEMA="jodiag.road_storage_sim.v1"
 MAX_SECONDS=4*3600
@@ -45,36 +46,6 @@ def _payload(cmd,t):
     return frame("41 "+cmd[2:]+" "+values[cmd],0x7A)
 
 
-class Segments:
-    """Exclusive files, per-row flush/fsync and per-segment sealing."""
-    def __init__(self,path):
-        self.path=path
-        self.f=None
-        self.count=0
-        self.entries=[]
-        self.n=0
-
-    def seal(self):
-        if self.f is None:return
-        p=Path(self.f.name)
-        self.f.close()
-        self.f=None
-        self.entries.append({"name":p.name,"rows":self.n,"sha256":_digest(p)})
-        self.n=0
-
-    def append(self,row):
-        if self.count>=MAX_ROWS:raise ValueError("Simulation row limit")
-        if self.n>=SEGMENT_ROWS:self.seal()
-        if self.f is None:
-            if shutil.disk_usage(self.path).free<d.RESERVE:raise OSError("Disk reserve")
-            self.f=(self.path/f"measurements-{len(self.entries)+1:04d}.jsonl").open("x",encoding="ascii",newline="\n")
-        _line(self.f,row)
-        self.count+=1
-        self.n+=1
-
-    def close(self):
-        self.seal()
-
 
 def simulate(path,seconds=60,scenario="normal"):
     if type(seconds) is not int or not 1<=seconds<=MAX_SECONDS or scenario not in SCENARIOS:
@@ -87,7 +58,7 @@ def simulate(path,seconds=60,scenario="normal"):
         "vehicle_requests_sent":0,"road_qualified":False,"clock":"virtual_seconds",
         "target":"7A","profile":PROFILE,"periods_s":PIDS,"duration_s":seconds,
         "scenario":scenario,"minimum_pause_s":l.PREP_PAUSE})
-    s=Segments(p)
+    s=Segments(p,segment_rows=SEGMENT_ROWS,max_rows=MAX_ROWS)
     schedule=l.CapacitySchedule(PIDS,0.)
     now=l.PREP_PAUSE
     trigger=seconds/2
