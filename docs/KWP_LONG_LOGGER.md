@@ -362,3 +362,43 @@ noch ausstehende Antwort, Dateisicherung und ATPC kommen hinzu.
 Kein Fahrmodus für reale Bewegung implementiert: Geschwindigkeitsprüfung
 bleibt aktiv. Keine neue OEM-Kommunikation, kein automatisches
 Wiederverbinden. Eignung für Fahrt weiter offen.
+
+## Langzeit-Speicherkandidat: ausschliesslich Offline-Simulation
+
+Der reale 60-s-Standtest vom 23.12.2026 (Version 070485d) ist zentral
+importiert und ausgewertet: 61/61 erfolgreiche Abfragen, 5/5 ATRV-Pruefungen
+plus Startspannung jeweils 14,2 V, bestaetigter Abschluss.
+Damit ist keine weitere identische Standmessung erforderlich.
+Eine Herstellerantwort oder Bewegungstestfreigabe liegt nicht vor.
+
+Neues Modul jodiag.road_storage_sim nutzt die bestehende CapacitySchedule,
+KWP-Frame-Validierung und Replay-Funktion. Es erzeugt ausschliesslich
+synthetische Fahrwerte mit virtueller Zeit; kein serieller Port, keine
+ECU-Anfrage, keine reale Fahrberechtigung und keine automatische
+Wiederverbindung. Die bestehende Fahrtsperre bleibt unveraendert.
+
+Beispiel (nur neuer, noch nicht existierender Ausgabeordner unter private):
+    python3 -B -m jodiag.road_storage_sim simulate private/virtual-road-trial --seconds 14400 --scenario host_pause
+    python3 -B -m jodiag.road_storage_sim review private/virtual-road-trial
+
+Maximal vier virtuelle Stunden und 20000 Zeilen. Rotation nach 600 Zeilen,
+fortlaufende Sequenz, fsync pro Zeile, abschliessendes SHA256-Manifest,
+Pruefung der Segmentreihenfolge und Antwortabstaende. Im Szenario
+host_pause wird eine virtuelle 15-s-Datenluecke protokolliert, ohne
+nachtraegliche Abfragebursts oder erfundene Ersatzwerte. link_loss endet
+nach der ersten simulierten fehlgeschlagenen Transaktion.
+Unvollstaendige Aufzeichnungen bleiben unvollstaendig; bei einem
+abgeschnittenen letzten Datensatz werden ganze Zeilen nur lesend
+ausgewertet. Ohne Abschlussmanifest ist keine Integritaetsbestaetigung
+moeglich. Kein automatisches Reparieren oder Loeschen der Originale.
+
+Vier-Stunden-Probe auf musik1: 15737 synthetische Zeilen, 27 Segmente,
+6350279 Bytes einschliesslich Metadaten, eine virtuelle 15-s-Luecke,
+alle Segmente per Replay und Manifest geprueft. 483/483 Softwaretests.
+Die synthetische Messzeit ist kein realer vierstuendiger Adaptertest.
+Keine Integration der segmentierten Dateien in den produktiven
+Archivimport; Simulationen bleiben von der echten Synchronisierung
+ausgeschlossen. Die neue Speicherlogik ist noch nicht an reale
+Fahrzeugkommunikation angeschlossen. Kein Nachweis eines physischen
+Stromausfalls oder einer USB-Unterbrechung; keine Aenderung von
+USB-Energiespareinstellungen. Diese sind separat zu pruefen.
