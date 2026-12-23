@@ -19,6 +19,7 @@ from .interfaces import profiles
 from .live import replay_recording
 from .chart import Chart
 from .connect_gui import ConnectDialog
+from .drive_logger_gui import DriveDialog
 from .multi_chart import MultiChart
 from .dtc_info import summarize as summarize_dtc
 from .reports import build as build_report, save as save_report
@@ -112,7 +113,7 @@ class App:
             ("Diagnosewissen ansehen",self.diagnostic_knowledge),("Offline-Simulation starten",self.simulate)])
         buttons("Diagnose",[
             ("Verbinden / prüfen",self.connect),("OBD-Protokoll importieren",self.obd),("OBD2-Inventur öffnen",self.obd_inventory_open),("OBD2-Diagnoseübersicht",self.obd_workbench_open),("Live-Aufzeichnung öffnen",self.recording),
-            ("CAN-Protokoll importieren",self.can),("candump-Aufzeichnung",self.can_stream_import),
+            ("CAN-Protokoll importieren",self.can),("candump-Aufzeichnung",self.can_stream_import),("Fahrtlogger (passiv)",self.drive_logger_open),
             ("Fehlercodes erklären",self.dtc),("Diagnoseassistent",self.diagnosis_assistant),("Fehlerursachen eingrenzen",self.fault_reasoning_open),("Fehlerhypothesen mit Prüfbelegen",self.cause_assessment_open),
             ("Prüfplan aus Aufzeichnung",self.inspection_plan),("Geführte Diagnose",self.guided_diagnosis),("Steuergerätescan vorbereiten",self.scan_review),("Clio-Kompatibilität offline prüfen",self.compatibility_review),("Virtueller Gesamtscan",self.scan_simulation),("Aufgezeichnete Kommunikation offline prüfen",self.recorded_replay_open),("Dynamische Fehlersimulation",self.dynamic_simulation),("Hypothesen prüfen (Simulation)",self.hypothesis_simulation),("Wiederholungsprüfung (Simulation)",self.hypothesis_repeat),("Schnittstellen",lambda:self.show(profiles()))])
         buttons("Messwerte",[
@@ -483,6 +484,13 @@ class App:
         kind=simpledialog.askstring("Datenherkunft","recorded oder simulation",parent=self.root)
         if kind is None:return None
         return can_stream.load(p,kind=kind.strip())
+    def drive_logger_open(self):
+        existing = getattr(self, "_drive_dialog", None)
+        if existing is not None and existing.window.winfo_exists():
+            existing.window.lift()
+            return
+        self._drive_dialog = DriveDialog(self.root)
+
     def can_stream_import(self):
         def run():
             s=self.select_stream()

@@ -1669,3 +1669,10 @@ rollout gates. The historical patch is not suitable for the managed owner.
 Development cycles reserve a SQLite writer before selecting new seeds;
 bounded historical failure replays are kept as additional revision-scoped
 observations, never as automatic failure closure.
+
+## Passive drive logger (experimental)
+
+Use `python -m jodiag.drive_logger_gui` or Diagnose → Fahrtlogger (passiv).
+Offline demo and stationary adapter qualification first; no live driving
+without independently documented electrical listen-only evidence.
+See [the logger guide](docs/PASSIVE_DRIVE_LOGGER.md).
