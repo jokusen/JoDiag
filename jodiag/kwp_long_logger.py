@@ -205,8 +205,21 @@ def capture(port, target, path, *, seconds=60, confirmed=False,
             _write(log,row)
             notify(count)
             return row
+        state="idle"
+        def transition(next_state):
+            nonlocal state
+            allowed={"idle":{"opening","finished"},"opening":{"adapter_check","finished"},
+                     "adapter_check":{"setup","finished"},"setup":{"discovery","closing","finished"},
+                     "discovery":{"recording","closing"},"recording":{"closing"},
+                     "closing":{"finished"},"finished":set()}
+            if next_state not in allowed[state]:
+                raise ValueError("Invalid connection state transition")
+            event("connection_state",previous=state,state=next_state)
+            state=next_state
         try:
+            transition("opening")
             with factory(port,115200) as t:
+                transition("adapter_check")
                 setup_started=False
                 try:
                     def run():
@@ -220,6 +233,7 @@ def capture(port, target, path, *, seconds=60, confirmed=False,
                                 or info["voltage_v"] is None
                                 or not VOLTAGE_MIN<=info["voltage_v"]<=VOLTAGE_MAX):
                             return "adapter_or_voltage_unqualified"
+                        transition("setup")
                         for cmd in kwp_live.SETUP+("ATTP5","ATSW00","ATSH81"+target+"F1"):
                             if cancelled():return "cancelled"
                             setup_started=True
@@ -227,6 +241,7 @@ def capture(port, target, path, *, seconds=60, confirmed=False,
                             event("setup",command=cmd,reply=reply)
                             if reply!="OK":return "setup_failed"
                         if cancelled():return "cancelled"
+                        transition("discovery")
                         first=query(t,"0100")
                         if first["status"]!="ok":return "discovery_failed"
                         known=first["records"]
@@ -241,6 +256,7 @@ def capture(port, target, path, *, seconds=60, confirmed=False,
                         if prep and set(active)!=set(requested):
                             return "preparation_pid_missing"
                         # Check speed first; not a vehicle-motion safety interlock.
+                        transition("recording")
                         start=clock()
                         deadline=start+seconds
                         schedule=CapacitySchedule(active,start)
@@ -315,6 +331,7 @@ def capture(port, target, path, *, seconds=60, confirmed=False,
                             close_ok=elm_probe._exchange(t,"ATPC")=="OK"
                         except (OSError,ValueError,TimeoutError):
                             close_ok=False
+                        transition("closing")
                         event("close",confirmed=close_ok)
         except KeyboardInterrupt:
             status="cancelled"
@@ -323,6 +340,7 @@ def capture(port, target, path, *, seconds=60, confirmed=False,
             status="capture_error"
         if close_ok is False:
             status="session_close_unconfirmed"
+        transition("finished")
         event("end",status=status)
     result={"status":status,"requests":count,"close_confirmed":close_ok,
             "supported":sorted(supported),"disabled":disabled,"missed_slots":dict(missed),

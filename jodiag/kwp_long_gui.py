@@ -116,9 +116,19 @@ class KwpLongDialog:
 
     def refresh(self):
         try:
-            from serial.tools import list_ports
-            self.ports["values"]=[x.device for x in list_ports.comports()]
-        except ImportError:self.ports["values"]=[]
+            from . import adapter_discovery
+            rows=adapter_discovery.inventory()
+            self.ports["values"]=[r["port"] for r in rows]
+            if self.port.get() not in self.ports["values"]:
+                self.port.set("")
+            if not self.port.get():
+                candidate=adapter_discovery.select(rows)
+                if candidate["port"]:
+                    self.port.set(candidate["port"])
+                    self.status.set("USB-Kandidat vorausgewählt – Identität erst bei lokalem Start prüfen.")
+        except (ImportError,OSError):
+            self.ports["values"]=[]
+            self.port.set("")
 
     def start(self):
         if self.worker is not None:return
