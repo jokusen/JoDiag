@@ -546,3 +546,37 @@ tatsächliche Transfer stehen noch aus.
 Stunde im neuen Standumfang, Abbruch bei Bewegung/Spannungsabfall und
 Ablehnung ungültiger Kombinationen. Keine zusätzliche reale
 Fahrzeugverbindung aus der Entwicklung.
+
+## Unterbrochene Dauertests und robuster Archivtransfer
+
+Der vorhandene Auswertungsdialog kann einen unterbrochenen segmentierten
+Stand-Dauertest ohne result.json als lesbaren Präfix öffnen. Alternativ:
+    python3 -m jodiag.recording_recovery private/drive-recordings/<Sitzung>
+
+Nur am Dateiende dürfen unvollständige Zeilen in einer temporären Kopie
+ausgelassen werden; fehlende mittlere Segmente, ungültige vollständige
+Zeilen und geänderte Quellen werden abgewiesen. Quellhashes und
+ausgelassene Byteanzahlen werden ausgegeben. Kein bestätigter Abschluss,
+kein rekonstruierter Finalmanifest, keine Wiederaufnahme der ECU-Sitzung,
+kein automatischer Transfer solcher Präfixe. Keine Aussage über die
+physische Haltbarkeit von Daten bei tatsächlichem Stromausfall. Ein
+beschädigtes bereits vorhandenes result.json ist nicht Teil dieser
+Wiederherstellungsfunktion.
+
+Der vorhandene LAN-Abgleich prüft auch zwischengespeicherte ZIP-Dateien
+gegen Quellidentität und Manifest vor dem Versand. Ein lokaler Paketfehler
+wird zurückgestellt; andere Pakete innerhalb des vorhandenen Durchlauflimits
+bleiben bearbeitbar. Suspekte Pakete und Originale werden nicht gelöscht.
+Bei Transportfehlern endet der Durchlauf ohne unbestätigten Empfangsbeleg;
+der nächste reguläre Durchlauf benutzt dasselbe Paket. Fehler ergeben einen
+Fehlerstatus; keine Änderung von SSH-Schlüsseln, Berechtigungen oder Limits.
+Bei acht fehlerhaften Paketversuchen ist das bestehende Durchlauflimit
+erreicht; manuelle Prüfung der zurückgestellten Pakete bleibt möglich.
+
+Ein isolierter Receiver-Vertragstest mit einer einstündigen synthetischen
+Stand-Aufzeichnung: 3978 Anfragen, 10 Mess-/Metadatendateien, 1975991
+Originalbytes, 131758 ZIP-Bytes. Alle Originalbytes nach Import identisch.
+Erneuter Durchlauf erkennt bestätigte Kopie. Kein echter SSH-Transfer
+vom ausgeschalteten Laptop und keine reale Fahrzeugmessung. Das Ergebnis
+ist keine Garantie für beliebige Kompressionsraten oder mehrstündige
+Archive. Die bisherige Fahrtestgrenze bleibt unverändert.

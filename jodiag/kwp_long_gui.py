@@ -283,7 +283,14 @@ class KwpLongDialog:
         if report.get("test_scope")==logger.TRIAL_SCOPE:
             lines += ["Experimenteller Bewegungstest (Testgelände)",f"Bewegung beobachtet: {r.get('movement_observed')}", "Keine öffentliche Fahrfreigabe."]
         if report.get("test_scope")==logger.ENDURANCE_SCOPE:
-            lines += ["Dauertest im Stand",f"Messdauer: {r.get('measurement_window_s',0):.1f} s"]
+            lines += ["Dauertest im Stand"]
+            if r.get("measurement_window_s") is not None:
+                lines.append(f"Messdauer: {r['measurement_window_s']:.1f} s")
+        if "recovery" in report:
+            rec=report["recovery"]
+            lines += ["UNVOLLSTÄNDIG – nur lesbarer Präfix, kein bestätigter Sitzungsabschluss.",
+                      f"Nicht interpretierte Restbytes: {sum(rec['omitted_tail_bytes'].values())}",
+                      "Originale unverändert; kein automatischer Transfer."]
         if "measurement_segments" in r:
             lines.append(f"Geprüfte Messdateisegmente: {len(r['measurement_segments'])}")
         if report.get("profile")==logger.PREP_PROFILE:
@@ -336,7 +343,16 @@ class KwpLongDialog:
             try:
                 self.path=Path(p)
                 if (self.path/"profile-check.json").is_file():self.show_batch(kwp_profile_check.analyze(self.path))
-                else:self.show(logger.analyze(self.path))
+                else:
+                    if not (self.path/"result.json").exists():
+                        import json
+                        scope=json.loads((self.path/"session.json").read_text(encoding="utf-8"))
+                        if scope.get("test_scope")==logger.ENDURANCE_SCOPE:
+                            from . import recording_recovery
+                            self.show(recording_recovery.review(self.path))
+                            self.status.set("Unvollständige Aufzeichnung – nur lesbare Messwerte.")
+                            return
+                    self.show(logger.analyze(self.path))
             except (ValueError,OSError,KeyError) as exc:messagebox.showerror("Datei",str(exc),parent=self.window)
 
     def chart(self):

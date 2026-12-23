@@ -125,10 +125,36 @@ def seed(path,root,config):
     return r
 
 
+def _check_package(bundle,key,session_name):
+    """Check cached outbox against the selected source identity before sending."""
+    if bundle.is_symlink() or not bundle.is_file() or bundle.stat().st_size>MAX_WIRE:
+        raise ValueError("Invalid cached package")
+    with zipfile.ZipFile(bundle) as z:
+        _,entries=evidence._verify_open(z)
+        mapping=json.loads(z.read("evidence/recording-map.json"))
+        if mapping.get("schema")!=archive.SCHEMA or not isinstance(mapping.get("entries"),list):
+            raise ValueError("Unknown recording map")
+        hashes={e["name"]:e["sha256"] for e in entries}
+        pairs=[];names=set();paths=set()
+        for item in mapping["entries"]:
+            name,rel=item["file"],item["relative"]
+            if (not archive._safe_relative(rel) or rel.split("/")[0]!=session_name
+                    or name not in hashes or name=="recording-map.json"
+                    or name in names or rel in paths):
+                raise ValueError("Invalid cached map")
+            names.add(name);paths.add(rel)
+            pairs.append((rel,hashes[name]))
+        if names|{"recording-map.json"}!=set(hashes) or not pairs:
+            raise ValueError("Incomplete cached package")
+        if sha(json.dumps(sorted(pairs),separators=(",",":")).encode())!=key:
+            raise ValueError("Cached package differs from source")
+        return len(pairs)
+
+
 def tick(root,config):
     root=Path(root)
     outbox=root/"sync-outbox";receipts=root/"sync-receipts"
-    sent=0;skipped=0;deferred=0
+    sent=0;skipped=0;deferred=0;attempts=0;local_errors=0;transfer_stopped=False
     for p in sorted((root/"drive-recordings").iterdir()):
         # Only modern recorded, finalized sessions; no legacy provenance guesses.
         if not p.is_dir() or p.is_symlink() or not archive.STAMP.fullmatch(p.name):continue
@@ -137,25 +163,41 @@ def tick(root,config):
         try:
             if read_json(head).get("kind")!="recorded":continue
             key=source_key(p)
-        except (OSError,ValueError,KeyError):
+        except (OSError,ValueError,KeyError,TypeError,AttributeError):
             deferred+=1
             continue
         marker=receipts/(key+".json")
         if marker.is_file():
             skipped+=1
             continue
-        if sent>=MAX_PER_TICK:break
+        if attempts>=MAX_PER_TICK:break
+        attempts+=1
         bundle=outbox/(key+".zip")
-        if not bundle.exists():
-            with tempfile.TemporaryDirectory(prefix=".pack-",dir=outbox) as tmp:
-                candidate=Path(tmp)/"package.zip"
-                archive.pack(candidate,[p],confirmed=True)
-                if source_key(p)!=key:raise ValueError("Source changed during pack")
-                candidate.rename(bundle)
-        r=send(bundle,config)
-        drive_logger._json_file(marker,r)
+        try:
+            if not bundle.exists():
+                with tempfile.TemporaryDirectory(prefix=".pack-",dir=outbox) as tmp:
+                    candidate=Path(tmp)/"package.zip"
+                    archive.pack(candidate,[p],confirmed=True)
+                    if source_key(p)!=key:raise ValueError("Source changed during pack")
+                    candidate.rename(bundle)
+            files=_check_package(bundle,key,p.name)
+            if source_key(p)!=key:raise ValueError("Source changed before transfer")
+        except (OSError,ValueError,KeyError,TypeError,AttributeError,zipfile.BadZipFile):
+            # Preserve the source and suspect outbox. Other recordings remain eligible.
+            deferred+=1;local_errors+=1
+            continue
+        try:
+            r=send(bundle,config)
+            if r["files"]!=files:raise ValueError("Incomplete receipt")
+            drive_logger._json_file(marker,r)
+        except (OSError,ValueError,KeyError,TypeError,subprocess.TimeoutExpired):
+            # A common transport outage may affect every session. Retry next tick,
+            # without deleting originals or issuing unconfirmed receipts.
+            deferred+=1;transfer_stopped=True
+            break
         sent+=1
-    return {"sent":sent,"already_confirmed":skipped,"deferred":deferred}
+    return {"sent":sent,"already_confirmed":skipped,"deferred":deferred,
+            "local_package_errors":local_errors,"transfer_stopped":transfer_stopped}
 
 
 def main():
@@ -182,7 +224,7 @@ def main():
     except (OSError,ValueError,KeyError,TypeError,subprocess.TimeoutExpired,zipfile.BadZipFile):
         print("JODIAG_SYNC_NOT_CONFIRMED",file=sys.stderr)
         return 1
-    return 0
+    return 1 if args.action=="tick" and (r["transfer_stopped"] or r["local_package_errors"]) else 0
 
 
 if __name__=="__main__":raise SystemExit(main())
