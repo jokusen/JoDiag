@@ -4,7 +4,7 @@ from tkinter import ttk,filedialog,messagebox
 import queue
 import threading
 from pathlib import Path
-from . import kwp_long_logger as logger, drive_logger
+from . import kwp_long_logger as logger, drive_logger, kwp_profile_check
 from .multi_chart import MultiChart
 
 
@@ -62,6 +62,8 @@ class KwpLongDialog:
         self.stop_button=ttk.Button(row,text="Stopp",state="disabled",command=self.stop.set);self.stop_button.pack(side="left",padx=5)
         self.open_button=ttk.Button(row,text="Aufzeichnung öffnen",command=self.open);self.open_button.pack(side="left",padx=5)
         self.chart_button=ttk.Button(row,text="Messwertverlauf",state="disabled",command=self.chart);self.chart_button.pack(side="left")
+        self.batch_button=ttk.Button(f,text="Gebündelter Profiltest (Stand)",command=self.start_batch)
+        self.batch_button.pack(anchor="w",pady=(6,0))
         ttk.Label(f,textvariable=self.status,wraplength=700).pack(anchor="w",pady=8)
         self.output=tk.Text(f,height=15,wrap="word");self.output.pack(fill="both",expand=True)
         self.refresh()
@@ -131,6 +133,7 @@ class KwpLongDialog:
             messagebox.showerror("Start",str(exc),parent=self.window);return
         self.path=path;self.stop.clear();self.series=[]
         self.profile_box.configure(state="disabled");self.custom_button.configure(state="disabled")
+        self.batch_button.configure(state="disabled")
         self.start_button.configure(state="disabled");self.open_button.configure(state="disabled")
         self.stop_button.configure(state="normal");self.chart_button.configure(state="disabled")
         self.status.set("Aufzeichnung läuft – Fahrzeug im Stand lassen.")
@@ -143,6 +146,58 @@ class KwpLongDialog:
                 self.messages.put(("done",logger.analyze(path)))
             except Exception as exc:self.messages.put(("error",str(exc)))
         self.worker=threading.Thread(target=run);self.worker.start()
+
+    def start_batch(self):
+        if self.worker is not None:return
+        mode=self.mode.get()
+        port=self.port.get()
+        if self.target.get()!="7A":
+            messagebox.showerror("Profiltest","Für den gebündelten Clio-Test ECU 7A auswählen.",parent=self.window)
+            return
+        if mode=="record":
+            if not port or not self.confirm.get():
+                messagebox.showerror("Profiltest","Port und Standbedingungen bestätigen.",parent=self.window)
+                return
+            if not messagebox.askyesno("Gebündelter Standtest",
+                "Vier Leseaufzeichnungen, zusammen 140 s Messzeit plus Einrichtung und Pausen. Fahrzeug sicher im Freien abstellen, Motor nur im Leerlauf, keine Fahrt. Bei Auffälligkeiten Stopp drücken. Jetzt beginnen?",parent=self.window):
+                return
+        try:path=drive_logger.new_path()
+        except OSError as exc:
+            messagebox.showerror("Profiltest",str(exc),parent=self.window);return
+        self.path=path;self.stop.clear();self.series=[]
+        self.profile_box.configure(state="disabled");self.custom_button.configure(state="disabled")
+        self.start_button.configure(state="disabled");self.open_button.configure(state="disabled")
+        self.batch_button.configure(state="disabled");self.chart_button.configure(state="disabled")
+        self.stop_button.configure(state="normal");self.status.set("Profiltest startet – Fahrzeug im Stand lassen.")
+        def run():
+            try:
+                progress=lambda text:self.messages.put(("batch_progress",text))
+                if mode=="demo":
+                    kwp_profile_check.demo(path,cancelled=self.stop.is_set,notify=progress)
+                else:
+                    kwp_profile_check.capture(port,path,confirmed=True,cancelled=self.stop.is_set,notify=progress)
+                self.messages.put(("batch_done",kwp_profile_check.analyze(path)))
+            except Exception as exc:self.messages.put(("error",str(exc)))
+        self.worker=threading.Thread(target=run);self.worker.start()
+
+    def show_batch(self,report):
+        self.series=[]
+        self.chart_button.configure(state="disabled")
+        lines=[f"Profiltest {report['kind']} / ECU 7A",str(self.path),
+               f"Status: {report['status']} – {report['passed']}/4 Profile bestanden",
+               f"Fahrfreigabe: nein", ""]
+        for step in report["steps"]:
+            lines.append(f"{logger.PROFILE_LABELS[step['profile']]}: {step['status']}")
+            if "requests" in step:
+                lines.append(f"  {step['requests']} Abfragen, Abschluss: {step['close_confirmed']}")
+                for pid in ("010C","0114","0115","0105"):
+                    t=step.get("intervals",{}).get(pid)
+                    if t and t["mean_interval_s"] is not None:
+                        lines.append(f"  {pid}: {t['samples']} Werte / {t['mean_interval_s']:.2f} s")
+            if step.get("reason"):lines.append("  "+step["reason"])
+        lines += ["","Einzelmessung öffnen: Unterordner im Profiltest auswählen.",
+                  "Das Ergebnis ist nur eine Standprüfung, keine Fahrqualifikation."]
+        self.output.delete("1.0","end");self.output.insert("end","\n".join(lines))
 
     def show(self,value):
         report,self.series=value
@@ -172,11 +227,15 @@ class KwpLongDialog:
             while True:
                 k,v=self.messages.get_nowait()
                 if k=="progress":self.status.set(f"{v} Abfragen gespeichert")
+                elif k=="batch_progress":self.status.set(v)
                 else:
                     if k=="done":
                         self.show(v);self.status.set("Gespeichert – Ergebnis und Sitzungsende prüfen.")
+                    elif k=="batch_done":
+                        self.show_batch(v);self.status.set("Profiltest beendet – Einzelberichte und Ergebnis prüfen.")
                     else:self.status.set("Abbruch: "+v)
                     self.worker=None
+                    self.batch_button.configure(state="normal")
                     self.start_button.configure(state="normal");self.open_button.configure(state="normal")
                     self.stop_button.configure(state="disabled")
                     self.confirm.set(False)
@@ -187,7 +246,10 @@ class KwpLongDialog:
     def open(self):
         p=filedialog.askdirectory(parent=self.window,initialdir=drive_logger.DEFAULT_ROOT)
         if p:
-            try:self.path=Path(p);self.show(logger.analyze(self.path))
+            try:
+                self.path=Path(p)
+                if (self.path/"profile-check.json").is_file():self.show_batch(kwp_profile_check.analyze(self.path))
+                else:self.show(logger.analyze(self.path))
             except (ValueError,OSError,KeyError) as exc:messagebox.showerror("Datei",str(exc),parent=self.window)
 
     def chart(self):

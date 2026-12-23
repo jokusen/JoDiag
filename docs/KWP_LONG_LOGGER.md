@@ -127,3 +127,33 @@ ohne Einfluss auf andere Fahrzeugfunktionen bleibt.
 
 Kein Nachweis aus Simulationen, ACKs oder früheren Standmessungen allein
 ersetzt diese Fahrqualifikation. Keine neue Hardwareprüfung erfolgt.
+
+## Gebündelte Profilprüfung
+
+Gesamtdiagnose und adaptive Zeitsteuerung sind am realen Clio bereits
+nachgewiesen; keine Wiederholung ohne Anlass. Der neue lokale Button
+"Gebündelter Profiltest (Stand)" prüft nur die vier noch offenen Profile
+auf ECU-Adresse 7A: Lambda 60 s, Dynamik 30 s, Warmlauf 30 s und eine
+definierte freie Auswahl 20 s (Drehzahl, Sonde 1, Kühlmitteltemperatur,
+plus verpflichtende Geschwindigkeit). 140 s Messzeit, zusätzlich drei
+Protokollpausen von 5,5 s und die begrenzten Sitzungsübergänge.
+Der Abstand übernimmt die frühere konservative FastInit-Übergangsregel;
+er ist keine vom Fahrzeughersteller bestätigte Vorgabe.
+
+Eine lokale Standbestätigung und ein Start reichen. Motor im Freien
+nur im Leerlauf, keine Fahrt, keine anderen Diagnoseprogramme.
+Kein automatischer Motorstart. Die Demo benötigt kein Fahrzeug.
+Bei Kommunikationsfehler, nicht vollständig abgedecktem Profil,
+negativer Antwort, Bewegungsanzeige, nicht bestätigtem Sitzungsende
+oder Abbruch werden keine weiteren Sitzungen gestartet. Kein Retry.
+Die bisherigen Rohdaten bleiben unangetastet. Jede Einzelmessung und
+ein Gesamtbericht werden getrennt gespeichert. Die vier Profile
+prüfen Kommunikation, Abdeckung und Sitzungswechsel, nicht den
+technischen Zustand der Lambdasonden oder einen vollständigen Kaltstart.
+
+Quellenprüfung zur Fahrqualifikation: Die Herstellerseite
+https://www.vgatemall.com/products-detail/i-19/ beschreibt den
+vLinker FS USB und seine Diagnose-/Programmierfunktionen, aber
+liefert keinen konkreten Nachweis für unseren Clio und die eigene
+KWP-Abfragesoftware im Straßenbetrieb. Keine Freigabe daraus ableitbar.
+Fahrqualifikation bleibt separat offen; keine Änderung der Fahrtsperre.
