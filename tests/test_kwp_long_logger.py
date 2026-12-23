@@ -1,4 +1,6 @@
 import json
+from collections import defaultdict
+import math
 import tempfile
 import unittest
 from pathlib import Path
@@ -93,3 +95,82 @@ class LongTests(unittest.TestCase):
         self.assertEqual(report["kind"],"simulation")
         self.assertEqual(report["target"],"6E")
         self.assertGreater(len(series),0)
+
+class AdaptiveScheduleTests(unittest.TestCase):
+    def simulate(self, adaptive, service_times, duration=60):
+        # Synthetic clock; no adapter or vehicle. Fixed comparator mirrors v1.
+        due=dict.fromkeys(l.PERIODS,0.)
+        scheduler=l.CapacitySchedule(l.PERIODS,0.)
+        times=defaultdict(list)
+        now=l.MIN_PAUSE
+        costs=[]
+        i=0
+        while now<duration:
+            if adaptive:
+                cmd,deadline=scheduler.next(now)
+            else:
+                cmd=min(due,key=lambda k:(due[k],list(l.PERIODS).index(k)))
+                deadline=due[cmd]
+            now=max(now,deadline)
+            if now>=duration:break
+            cost=service_times[i%len(service_times)]
+            times[cmd].append(now)
+            costs.append((now,cost))
+            if adaptive:
+                scheduler.observe(cmd,now,cost)
+            else:
+                slots=max(1,math.floor((now+cost-l.MIN_PAUSE-due[cmd])/l.PERIODS[cmd])+1)
+                due[cmd]+=slots*l.PERIODS[cmd]
+            now+=cost
+            i+=1
+        self.assertTrue(all(b[0]>=a[0]+a[1]-1e-8 for a,b in zip(costs,costs[1:])))
+        return times,scheduler
+
+    def test_capacity_budget_prioritizes_fast_channels(self):
+        for service in ((.58,),(.7,),(.51,.58,.68,.59),(1.2,)):
+            old,_=self.simulate(False,service)
+            new,s=self.simulate(True,service)
+            self.assertEqual(set(new),set(l.PERIODS))
+            self.assertGreater(len(new["010D"]),len(old["010D"]))
+            self.assertGreater(len(new["010C"]),len(old["010C"]))
+            self.assertLessEqual(sum(map(len,new.values())),sum(map(len,old.values())))
+            self.assertLessEqual(sum(1/s.period(k) for k in s.active)*s.service_s,l.UTILIZATION+1e-8)
+
+    def test_slow_reply_immediately_increases_budget(self):
+        s=l.CapacitySchedule(l.PERIODS,0)
+        first=s.period("010D")
+        s.observe("010D",0,1.3)
+        slower=s.period("010D")
+        self.assertGreater(slower,first)
+        s.observe("010C",1.3,.5)
+        self.assertGreater(s.period("010D"),first)
+        self.assertLess(s.period("010D"),slower)
+        self.assertAlmostEqual(s.due("010D"),s.period("010D"))
+        before=s.scale
+        s.disable("0115")
+        self.assertNotIn("0115",s.active)
+        self.assertLess(s.scale,before)
+
+    def test_legacy_recording_still_readable(self):
+        with tempfile.TemporaryDirectory() as d:
+            p=Path(d)/"old"
+            l.demo(p,"7A",12)
+            head=json.loads((p/"session.json").read_text())
+            head.pop("scheduler")
+            (p/"session.json").write_text(json.dumps(head))
+            rows=[json.loads(line) for line in (p/"measurements.jsonl").read_text().splitlines()]
+            for row in rows:row.pop("effective_period_s",None)
+            (p/"measurements.jsonl").write_text("".join(json.dumps(r)+"\n" for r in rows))
+            report,series=l.analyze(p)
+            self.assertEqual(report["scheduler"],"fixed_v1")
+            self.assertEqual(report["requests"],len(rows))
+            self.assertTrue(series)
+
+    def test_invalid_new_period_rejected(self):
+        with tempfile.TemporaryDirectory() as d:
+            p=Path(d)/"bad"
+            l.demo(p,"7A",12)
+            rows=[json.loads(line) for line in (p/"measurements.jsonl").read_text().splitlines()]
+            rows[1]["effective_period_s"]=0
+            (p/"measurements.jsonl").write_text("".join(json.dumps(r)+"\n" for r in rows))
+            with self.assertRaises(ValueError):l.analyze(p)

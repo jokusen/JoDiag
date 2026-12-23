@@ -37,3 +37,33 @@ Kein automatischer Steuergerätewechsel, kein Scan, keine Schreibdienste.
 
 CLI-Demo:
     python -m jodiag.kwp_long_logger demo --target 7A --seconds 60
+
+## Adaptive Zeitsteuerung – zweiter Kandidat
+
+Der reale 60-s-Standtest der vorherigen Version: 104/104 erfolgreiche
+Abfragen, 0 negative Antworten, Abschluss bestätigt. Median Antwortzeit
+0,204 s, mittlerer Startabstand 0,580 s inklusive Pause und Overhead.
+Drehzahl und Geschwindigkeit wurden im Mittel jeweils alle 6,38 s erfasst.
+Die Sollintervalle überlasteten den seriellen Abfragepfad.
+
+Der neue Scheduler startet mit 0,65 s geschätztem vollständigem Zyklus
+und verwendet den gemessenen Zeitbedarf inklusive Dateisicherung und
+unveränderter 300-ms-Mindestpause. Bei langsameren Zyklen steigt das
+Intervallbudget sofort, bei schnelleren sinkt es langsam. Ziel: höchstens
+85 Prozent rechnerische Auslastung dieses seriellen Abfragepfades
+(nicht gemessene physische Busauslastung). Die Sollintervalle werden
+proportional gestreckt, schnelle Kanäle behalten ihre höhere relative
+Priorität. Keine Nachholbursts. Erste Abfrage bleibt Geschwindigkeit.
+Die alte Aufzeichnung bleibt unverändert und lesbar.
+
+Ein synthetischer 60-s-Vergleich mit konstantem 0,58-s-Zyklus modelliert
+85 statt 103 Messanfragen (jeweils ohne Entdeckung); Geschwindigkeit 17
+statt 10 und Drehzahl 16 statt 10 Messungen, alle 15 Kanäle erhalten
+mindestens einen Messpunkt. Langsamere Kanäle und Gesamtzahl der Abfragen
+werden bewusst reduziert. Dies ist ein Modell, kein zweiter Fahrzeugtest.
+Im Ergebnis bleiben ursprüngliche Sollwerte, tatsächliche Intervalle,
+wirksame Planintervalle und Abweichungen sichtbar; das neue adaptive
+Missed-Slots-Maß ist nicht direkt mit dem alten vergleichbar.
+
+Alle Hardware-/Standbedingungen, Grenzen, Adressen und erlaubten
+Anfragen bleiben unverändert. Kein Fahrbetrieb freigegeben.

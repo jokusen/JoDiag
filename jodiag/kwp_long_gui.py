@@ -93,8 +93,18 @@ class KwpLongDialog:
         r=report.get("result") or {}
         lines=[f"{report['kind']} / ECU {report['target']} / {report['requests']} Abfragen",
                f"Status: {r.get('status','unvollständig')} / Sitzung beendet: {r.get('close_confirmed')}",
-               f"Ausgelassene Zeitfenster: {sum(r.get('missed_slots',{}).values())}",
+               f"Zeitsteuerung: {report.get('scheduler','unbekannt')}",
+               f"Ausgelassene geplante Zeitfenster: {sum(r.get('missed_slots',{}).values())}",
                f"Deaktivierte Kanäle: {r.get('disabled',{})}",str(self.path),""]
+        if r.get("final_service_s") is not None:
+            lines += [f"Gemessener Zeitbedarf inkl. Pause: {r['final_service_s']:.3f} s",
+                      f"Abweichung vom ursprünglichen Soll (Anzahl): {sum(r.get('original_target_shortfall',{}).values())}"]
+        lines += ["Tatsächliche Abstände (Mittel / Maximum):"]
+        for pid,timing in report.get("intervals",{}).items():
+            avg=timing.get("mean_interval_s");mx=timing.get("max_interval_s")
+            if avg is not None:
+                lines.append(f"{pid}: {avg:.2f} / {mx:.2f} s ({timing['samples']} Abfragen)")
+        lines += ["","Messwerte:"]
         lines += [f"{c['label']}: {c['last']:.3g} {c['unit']}  ({c['samples']} Werte, min {c['min']:.3g}, max {c['max']:.3g})" for c in report["channels"]]
         self.output.delete("1.0","end");self.output.insert("end","\n".join(lines))
         self.chart_button.configure(state="normal" if self.series else "disabled")
