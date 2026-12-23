@@ -744,3 +744,42 @@ Vorher-Nachher-Vergleich unzureichend belegt. Keine Kausaldiagnose.
 Einzeltests (6), gesamte Suite (548) und CLI-Auswertung bestanden.
 Original-iCarsoft-Dateien noch nicht auf musik1 verfügbar;
 historische und reale Prüfung ausstehend. Live-Profile unverändert.
+
+## Wiederkehrende Ereignismuster
+
+    python3 -m jodiag.event_patterns
+    python3 -m jodiag.event_patterns --csv <private-Datei-1> --csv <private-Datei-2>
+
+Der Offline-Vergleich spielt bis zu 16 explizit ausgewählte Quellen
+mit denselben Ereignisregeln und demselben Latenzszenario ab.
+Er gruppiert Ereignistyp, Änderungsrichtung, beobachtete
+Geschwindigkeitsentwicklung, 500-U/min-Drehzahlband und
+Kühlmitteltemperatur unter/ab 65 Grad C. Die Temperaturgrenze ist
+eine experimentelle Gruppierungsregel, kein Motor-Sollwert.
+Kontext stammt nur aus bis zur Erkennung verfügbaren Beobachtungen
+innerhalb von 10 s; Geschwindigkeitsänderung benötigt zwei gültige
+Beobachtungen mit maximal 8 s Abstand. Fehlender Kontext bleibt
+unbekannt. Nachlaufdaten beeinflussen die Gruppierung nicht.
+Identischer normalisierter ausgewählter Zeit-/Wertinhalt wird mittels
+SHA-256 dedupliziert, auch bei geändertem Dateinamen oder Metadaten.
+Teilweise überlappende Aufzeichnungen oder unterschiedliche
+Ausschnitte derselben Fahrt sind damit nicht zuverlässig erkennbar.
+Unterschiedliche Dateien sind kein Beleg unabhängiger Fahrten.
+Historische und synthetische Quellen werden nicht gemischt;
+Fahrzeugzuordnung der ausgewählten historischen Dateien bleibt
+manuell und ungeprüft.
+
+Zwei unterschiedlich lange synthetische Verläufe (900/1080 s) aus
+demselben Generator plus eine identische Kopie: in beiden
+Latenzszenarien 11 erkannte Ereignisse, 3 wiederkehrende Gruppen mit
+vollständigem Gruppierungskontext, 1 identische Kopie übersprungen.
+Unvollständiger Kontext bei 2 nominalen bzw. 1 variablen Ereignissen.
+Keine unabhängigen Fahrten, keine Häufigkeit pro Betriebsstunde oder
+Betriebszustand und keine Kausaldiagnose nachgewiesen. Die
+Ereignisabstände, unterdrückten Auslösungen und unterschiedlich
+lange Beobachtungszeiten beeinflussen die Zählung.
+
+553 Softwaretests auf musik1 bestanden, darunter fünf neue Tests.
+Original-iCarsoft-CSV-Dateien weiterhin nicht auf musik1 verfügbar.
+Keine Live-Profiländerung; reale Erprobung und historische
+Wiederholprüfung stehen aus.
