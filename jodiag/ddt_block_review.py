@@ -12,13 +12,13 @@ from . import database, ddt_address, ddt_offline, ddt_terms, renault_reads, oem_
 SCHEMA="jodiag.ddt_block_review.v1"
 
 
-def prepare(source,member,project,target,identity_log):
+def prepare(source,member,project,target,identity_log,*,include_raw=False):
     address=ddt_address.load(source,member)
     if (address["address"]!=target or project.casefold() not in
             {p.casefold() for p in address["projects"]} or "FastInit" not in address["initialization"]):
         raise ValueError("Definition address, project or protocol differs")
     t,meta=ddt_offline.read_xml(source,member)
-    cat=ddt_offline.catalog(source,member)
+    cat=ddt_offline.catalog(source,member,include_raw=include_raw)
     if len({address["sha256"],meta["sha256"],cat["sha256"]})!=1:
         raise ValueError("Definition changed during review")
     ids=renault_reads.identifiers(renault_reads.identity_frame(identity_log),target)
@@ -35,6 +35,7 @@ def prepare(source,member,project,target,identity_log):
         blocks.append({"prefix":r["prefix"],"minimum_bytes":r["minimum_bytes"],
                        "fields":len(fields),"numeric_fields":sum(f["kind"]=="scaled" for f in fields),
                        "enum_fields":sum(f["kind"]=="enum" for f in fields),
+                       "raw_fields":sum(f["kind"] in ("raw_integer","raw_bytes") for f in fields),
                        "translated_fields":sum(ddt_terms.annotate(f["name"])["german"] is not None for f in fields)})
     report={"schema":SCHEMA,"target":target,"project":project,"definition_sha256":meta["sha256"],
             "identifiers":list(ids),"exact_definition_entries":exact,
@@ -43,18 +44,19 @@ def prepare(source,member,project,target,identity_log):
             "blocks":sorted(blocks,key=lambda x:(-x["fields"],x["prefix"])),
             "block_count":len(blocks),"multi_field_blocks":sum(x["fields"]>1 for x in blocks),
             "field_occurrences":sum(x["fields"] for x in blocks),
-            "skipped":cat["skipped"],"identity_verified":False,"live_authorized":False,
+            "skipped":cat["skipped"],"include_raw":include_raw,"identity_verified":False,"live_authorized":False,
             "vehicle_requests_sent":0}
     return report,cat
 
 
-def replay(source,member,project,target,identity_log,recording):
-    report,cat=prepare(source,member,project,target,identity_log)
+def replay(source,member,project,target,identity_log,recording,*,include_raw=False):
+    report,cat=prepare(source,member,project,target,identity_log,include_raw=include_raw)
     if not isinstance(recording,dict) or recording.get("schema")!="jodiag.oem_recording.v1":
         raise ValueError("Select paired OEM recording")
     kind=recording.get("kind")
     if kind not in ("recorded","simulation") or recording.get("scope")!=project:
         raise ValueError("Explicit recording provenance and project required")
+    if include_raw and kind!="simulation":raise ValueError("Extended raw fields require simulation")
     # Real recorded interpretation requires exact local identity; even then
     # recording-to-vehicle association is not independently verified here.
     if kind=="recorded" and report["definition_status"]!="exact_local_candidate":
@@ -92,12 +94,13 @@ def main():
     p.add_argument("--target",required=True)
     p.add_argument("--identity-log",type=Path,required=True)
     p.add_argument("--recording",type=Path)
+    p.add_argument("--include-raw",action="store_true",help="Additional opaque fields; simulation only for replay")
     a=p.parse_args()
     args=(a.source,a.member,a.project,a.target,a.identity_log)
     if a.recording:
         if a.recording.stat().st_size>8*1024*1024:raise ValueError("Recording too large")
-        r=replay(*args,json.loads(a.recording.read_text(encoding="utf-8")))
-    else:r,_=prepare(*args)
+        r=replay(*args,json.loads(a.recording.read_text(encoding="utf-8")),include_raw=a.include_raw)
+    else:r,_=prepare(*args,include_raw=a.include_raw)
     print(json.dumps(r,ensure_ascii=True,indent=2))
 
 

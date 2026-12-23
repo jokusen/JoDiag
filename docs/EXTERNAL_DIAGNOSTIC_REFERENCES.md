@@ -143,3 +143,25 @@ CLI: python3 -m jodiag.ddt_block_review --help
 Fünf neue synthetische Tests; insgesamt 499/499 Linux-Tests bestanden.
 Nächster Schritt: tatsächliche lokale Kandidatendefinition mit dem
 neuen Werkzeug auswerten. Kein echter OEM-Messblock aufgezeichnet.
+
+## Erweiterte Rohfeldanalyse
+
+Die 175 zuvor übersprungenen Feldvorkommen der lokalen 5NR-Kandidatin
+wurden nach Ursache klassifiziert: 138 ohne Einheit, 26 Bytes-Felder,
+9 außerhalb der angegebenen Mindestantwortlänge, 2 vorzeichenbehaftete
+Enum-Felder. DDT4All erläutert die getrennten Darstellungen in
+https://github.com/cedricp/ddt4all/blob/master/documentation/ddt4all/core/ecu/ecu_data.md .
+Kein Fremdcode übernommen. Option --include-raw im bestehenden
+ddt_block_review: fehlende Einheiten werden nicht erfunden; Bit-/Integerwerte
+bleiben unskaliert, selbst wenn eine Skalierung hinterlegt ist.
+Begrenzte, byteausgerichtete Bytes-Felder bleiben Hex-Rohdaten, auch bei
+ASCII-Metadaten. Keine Schlussfolgerung zur Textkodierung, Zustandsbedeutung
+oder Einheit. Außerhalb der Mindestlänge liegende Felder, uneindeutige
+Layouts und vorzeichenbehaftete Enum-Felder bleiben ausgeschlossen.
+Nur synthetische Antworten mit der erweiterten Option dekodierbar.
+Normales DDT-Katalogformat und Live-Pfad bleiben unverändert.
+26 zusätzliche exakte deutschsprachige Glossareinträge; unbekannte
+Abkürzungen und Reservefelder bleiben unübersetzt.
+Erneute öffentliche Suche nach 5NR/0025/7308 ergab keinen bestätigten
+exakten Treffer. Renault NT 3544A bestätigt nur die Diagnosefamilie.
+502 Linux-Softwaretests bestanden. Keine ECU-Abfrage.

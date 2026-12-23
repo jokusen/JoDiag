@@ -87,6 +87,35 @@ def scaled_field(item,definitions,minimum,default_endian=None):
     if not all(math.isfinite(x) for x in (step,offset,div)) or not div:raise ValueError("invalid_scaling")
     return {**f,"kind":"scaled","step":step,"offset":offset,"divide_by":div,"unit":unit}
 
+def offline_field(item,definitions,minimum,default_endian=None):
+    """Additional raw representations for offline review only.
+    No units, flag meanings, text encoding or signed enum meaning inferred.
+    """
+    try:
+        return scaled_field(item,definitions,minimum,default_endian)
+    except ValueError as exc:
+        reason=str(exc)
+        if reason=="unit_missing":
+            b,f=field_layout(item,definitions,minimum,default_endian)
+            sc=one(b,"Scaled")
+            if set(sc.attrib)-{"Unit","Step","Offset","DivideBy","Format"}:raise
+            return {**f,"kind":"raw_integer","unit":None,
+                    "interpretation":"unit_unspecified_scaling_not_applied"}
+        if reason=="unsupported_data_type":
+            data=definitions[item.get("Name")]
+            b=one(data,"Bytes")
+            if children(data,"Bits") or len(b) or set(b.attrib)-{"count","ascii"}:
+                raise ValueError("unsupported_byte_layout")
+            count=int(b.get("count","0"))
+            start=int(item.get("FirstByte","0"))
+            bit=int(item.get("BitOffset","0"))
+            if not 1<=count<=32 or bit!=0 or start<3 or start-1+count>minimum:
+                raise ValueError("unsupported_byte_layout")
+            return {"name":item.get("Name"),"first_byte":start,"bytes":count,
+                    "kind":"raw_bytes","unit":None,"interpretation":"opaque_bytes_no_text_inference"}
+        raise
+
+
 def extract(raw,f):
     start=f["first_byte"]-1
     data=raw[start:start+f["bytes"]]
@@ -100,7 +129,8 @@ def extract(raw,f):
     if f["signed"] and v&(1<<(bits-1)):v-=1<<bits
     return v
 
-def catalog(path,member=None):
+def catalog(path,member=None,*,include_raw=False):
+    if type(include_raw) is not bool:raise ValueError("Explicit raw-field option")
     t,meta=read_xml(path,member);d=data_index(t);requests=[];skipped=Counter()
     container=one(t,"Requests");prefix_counts=Counter()
     for req in children(container,"Request"):
@@ -118,7 +148,9 @@ def catalog(path,member=None):
             for item in children(received,"DataItem"):
                 if counts[item.get("Name")]!=1:
                     skipped["duplicate_field"]+=1;continue
-                try:fields.append(scaled_field(item,d,n,container.get("Endian")))
+                try:
+                    field=offline_field if include_raw else scaled_field
+                    fields.append(field(item,d,n,container.get("Endian")))
                 except (ValueError,TypeError,OverflowError):skipped["unsupported_field"]+=1
             if fields:requests.append({"name":req.get("Name",""),"prefix":"61"+cmd[2:],"minimum_bytes":n,"fields":fields})
         except (ValueError,TypeError,OverflowError):skipped["unsupported_request"]+=1
@@ -138,6 +170,18 @@ def decode(catalogue,payload,*,kind):
     if len(raw)<r["minimum_bytes"]:raise ValueError("Truncated response")
     values=[]
     for f in r["fields"]:
+        if f["kind"] in ("raw_integer","raw_bytes"):
+            if kind!="simulation":
+                raise ValueError("Extended raw fields currently require offline simulation")
+            if f["kind"]=="raw_bytes":
+                start=f["first_byte"]-1
+                value=raw[start:start+f["bytes"]]
+                if len(value)!=f["bytes"]:raise ValueError("Truncated raw field")
+                value=value.hex().upper()
+            else:value=extract(raw,f)
+            values.append({"name":f["name"],"raw":value,"kind":f["kind"],
+                           "unit":None,"interpretation":f["interpretation"]})
+            continue
         v=extract(raw,f)
         if f["kind"]=="enum":
             label=f["entries"].get(str(v))
