@@ -58,6 +58,8 @@ class DriveDialog:
         self.stop_button.pack(side="left", padx=8)
         self.open_button = ttk.Button(row, text="Gespeicherte Fahrt auswerten", command=self.open)
         self.open_button.pack(side="left")
+        self.kwp_button = ttk.Button(f, text="Clio / KWP2000 Langzeitmessung (Stand)", command=self.open_kwp)
+        self.kwp_button.pack(anchor="w", pady=3)
         ttk.Label(f, textvariable=self.status, wraplength=680).pack(anchor="w", pady=4)
         self.output = tk.Text(f, height=9, wrap="word")
         self.output.pack(fill="both", expand=True)
@@ -67,6 +69,15 @@ class DriveDialog:
     def destroyed(self, event):
         if event.widget is self.window:
             self.stop.set()
+
+    def open_kwp(self):
+        if self.worker is None:
+            from .kwp_long_gui import KwpLongDialog
+            existing=getattr(self,"_kwp_dialog",None)
+            if existing is not None and existing.window.winfo_exists():
+                existing.window.lift()
+                return
+            self._kwp_dialog=KwpLongDialog(self.window)
 
     def refresh(self):
         try:
@@ -105,6 +116,7 @@ class DriveDialog:
             return
         self.path = path
         self.stop.clear()
+        self.kwp_button.configure(state="disabled")
         self.start_button.configure(state="disabled")
         self.open_button.configure(state="disabled")
         self.stop_button.configure(state="normal")
@@ -148,6 +160,7 @@ class DriveDialog:
                     else:
                         self.status.set("Abbruch: " + value)
                     self.worker = None
+                    self.kwp_button.configure(state="normal")
                     self.start_button.configure(state="normal")
                     self.open_button.configure(state="normal")
                     self.stop_button.configure(state="disabled")
@@ -165,6 +178,10 @@ class DriveDialog:
                 messagebox.showerror("Aufzeichnung", str(exc), parent=self.window)
 
     def close(self):
+        child=getattr(self,"_kwp_dialog",None)
+        if child is not None and child.window.winfo_exists():
+            child.close()
+            return
         if self.worker is not None:
             self.stop.set()
             self.status.set("Aufzeichnung wird beendet. Fenster nach Abschluss schließen.")
