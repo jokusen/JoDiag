@@ -201,7 +201,9 @@ def main():
     parser.add_argument("--csv",help="Private iCarsoft CSV; optional, otherwise synthetic")
     parser.add_argument("--seconds",type=int,default=900,help="Synthetic duration")
     parser.add_argument("--events",action="store_true",help="Compare adaptive and event-driven offline replay")
+    parser.add_argument("--review",action="store_true",help="Review observed event windows (requires --events)")
     args=parser.parse_args()
+    if args.review and not args.events:parser.error("--review requires --events")
     if args.events:
         from .event_study import synthetic_trace as event_trace
         trace=csv_trace(args.csv) if args.csv else event_trace(args.seconds)
@@ -210,6 +212,10 @@ def main():
     else:
         trace=csv_trace(args.csv) if args.csv else synthetic_trace(args.seconds)
         reports=compare(trace)
+    if args.review:
+        from . import event_review
+        for report in reports:
+            if "event_review" in report:report["diagnostic_review"]=event_review.review(report)
     print(json.dumps(reports,indent=2,allow_nan=False))
 
 if __name__=="__main__":main()

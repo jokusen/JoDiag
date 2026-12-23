@@ -52,7 +52,7 @@ class EventPlanner:
                     event={"kind":name,"pid":cmd,"trigger_s":ended,
                            "start_s":max(0.,ended-PRE_S),"end_s":ended+POST_S,
                            "boost_until_s":ended+BOOST_S,"delta":value-old[1],
-                           "previous_value":old[1],"trigger_value":value,
+                           "previous_available_s":old[0],"previous_value":old[1],"trigger_value":value,
                            "observations":[*self.history,row]}
                     self.events.append(event)
                     self.active=event

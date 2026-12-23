@@ -711,3 +711,36 @@ Gleitkommaarithmetik (39,99999999999999 statt 40); Vergleichstoleranz
 angepasst, unveränderte Ereignislogik danach vollständig grün.
 Original-CSV-Dateien noch auf dem ausgeschalteten Laptop;
 historische Prüfung und reale Adaptermessung ausstehend.
+
+## Automatische Auswertung der Offline-Ereignisfenster
+
+    python3 -m jodiag.adaptive_study --events --review --seconds 900
+    python3 -m jodiag.adaptive_study --events --review --csv <private-iCarsoft-CSV>
+
+Ereignisberichte erhalten jetzt den Zeitpunkt des vorherigen
+auslösenden Messwerts. Frühere Offline-Ereignisberichte ohne dieses
+Feld müssen für die neue Auswertung erneut erzeugt werden. Der
+Auswerter validiert Fenstergrenzen, auslösende Beobachtungen,
+Messreihenfolge und Zahlenwerte. Er vergleicht pro Kanal die Phasen
+vor und ab Erkennung (Median nur bei mindestens zwei gültigen Werten
+je Phase, keinen fehlenden Werten und vollständigem Nachlauf).
+Fehlende oder zu wenige Werte bleiben als unzureichender Kontext
+gekennzeichnet. Sprünge werden nur zwischen aufeinanderfolgenden
+gültigen Beobachtungen mit höchstens 15 s Abstand verglichen.
+Überlappende Beobachtungsintervalle mehrerer Kanäle sind Hinweise,
+keine bestätigte zeitgleiche physische Änderung oder Ursache.
+Schwellen sind heuristisch, nicht OEM-Grenzwerte.
+
+Die Auswertung verweist auf vorhandene Wissenskarten zu Ansaugtrakt,
+Drosselklappe/Leerlauf oder Kühlmitteltemperatur und deren
+Prüfvoraussetzungen. Keine automatisch bestätigten Fehlerursachen,
+keine Stellgliedansteuerung und keine neuen Live-Abfragen.
+
+Beide synthetischen 900-s-Latenzszenarien: jeweils fünf Ereignisse
+(vier Druck-, ein Temperaturereignis), davon je eines mit
+überlappenden Beobachtungsintervallen anderer Kanäle. In allen fünf
+Fenstern je Szenario ist mindestens ein Kanal für einen
+Vorher-Nachher-Vergleich unzureichend belegt. Keine Kausaldiagnose.
+Einzeltests (6), gesamte Suite (548) und CLI-Auswertung bestanden.
+Original-iCarsoft-Dateien noch nicht auf musik1 verfügbar;
+historische und reale Prüfung ausstehend. Live-Profile unverändert.
