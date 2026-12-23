@@ -157,3 +157,37 @@ vLinker FS USB und seine Diagnose-/Programmierfunktionen, aber
 liefert keinen konkreten Nachweis für unseren Clio und die eigene
 KWP-Abfragesoftware im Straßenbetrieb. Keine Freigabe daraus ableitbar.
 Fahrqualifikation bleibt separat offen; keine Änderung der Fahrtsperre.
+
+## Zentrale Offline-Auswertung
+
+Der gebündelte reale Standtest war vollständig erfolgreich: Lambda 85,
+Dynamik 41, Warmlauf 41, freie Auswahl 27 Abfragen, insgesamt 194/194,
+vier bestätigte Sitzungsabschlüsse. Sondenintervalle im Lambda-Profil
+2,55/2,56 s, Kühlmittel im Warmlaufprofil 3,02 s, Drehzahl in der
+freien Auswahl 1,97 s. Kein weiterer identischer Standtest nötig.
+
+Das Modul recording_archive verwendet das vorhandene private
+evidence_bundle-Format (SHA256 je Datei) mit streng geprüftem
+relativem Dateipfad-Mapping. Explizit ausgewählte abgeschlossene
+Messungen werden gepackt; Simulationen mit Sitzungsmetadaten sind
+ausgeschlossen. Alte KWP-Einzeldateien haben keine unabhängige
+Herkunftsattestierung. Der Import prüft Inhalt, Dateisatz und
+Replay und legt einen neuen Ordner nach Archiv-SHA256 an. Identische
+Archive werden ohne Überschreiben erkannt. Keine automatische Löschung,
+keine Cloud-Übertragung und keine Änderung der Fahrfreigabe.
+
+    python -m jodiag.recording_archive pack <neu.zip> <ausgewählte Messungen> --confirm-private
+    python -m jodiag.recording_archive import <neu.zip> <vorhandener privater Zielordner>
+    python -m jodiag.recording_archive review <importierter Ordner> --out <neuer Bericht.json>
+
+Die Auswertung verwendet vorhandene Lambda-/Kontext-/Qualitätsmodule.
+Beträge der Kurzzeitkorrektur über 20 % und beobachtete Signalspanne
+von Sensor 2 bis 0,03 V bei mindestens fünf Werten sind lediglich
+konfiguriert gewählte Prüfhinweise, keine Herstellergrenzen oder
+Bauteildiagnosen. Keine automatische Zuordnung der Sondenrollen.
+
+Längere aktive KWP-Aufnahmen bleiben bis zur gesonderten Qualifikation
+auf 300 s/600 Abfragen begrenzt. Der passive Logger besitzt bereits
+segmentierte CAN-Dateien, ist aber noch nicht elektrisch qualifiziert.
+Der Archivimport verarbeitet mehrere abgeschlossene Sitzungen, ohne
+deren Zeitachsen als durchgehende Fahrt zusammenzufügen.
