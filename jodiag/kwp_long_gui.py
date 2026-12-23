@@ -24,6 +24,9 @@ class KwpLongDialog:
         self.port=tk.StringVar()
         self.target=tk.StringVar()
         self.seconds=tk.StringVar(value="60")
+        self.profile=tk.StringVar(value=logger.PROFILE_LABELS["gesamt"])
+        self.custom_pids=tuple(logger.PERIODS)
+        self.profile_hint=tk.StringVar()
         self.confirm=tk.BooleanVar(value=False)
         self.status=tk.StringVar(value="Bereit – keine Fahrzeugverbindung")
         self.series=[]
@@ -43,6 +46,16 @@ class KwpLongDialog:
         ttk.Label(row,text="Dauer (s)").pack(side="left",padx=(12,3))
         ttk.Entry(row,textvariable=self.seconds,width=6).pack(side="left")
         ttk.Label(f,text="7A: bisher mehr Messwerte; 6E: weniger. Keine bestätigte Steuergerätebezeichnung.",wraplength=700).pack(anchor="w")
+        row=ttk.Frame(f);row.pack(fill="x",pady=6)
+        ttk.Label(row,text="Messprofil").pack(side="left")
+        self.profile_box=ttk.Combobox(row,textvariable=self.profile,
+            values=list(logger.PROFILE_LABELS.values()),state="readonly",width=30)
+        self.profile_box.pack(side="left",padx=5)
+        self.profile_box.bind("<<ComboboxSelected>>",lambda _:self.profile_changed())
+        self.custom_button=ttk.Button(row,text="Messgrößen wählen",command=self.choose_custom)
+        self.custom_button.pack(side="left",padx=5)
+        ttk.Label(f,textvariable=self.profile_hint,wraplength=700).pack(anchor="w")
+        self.profile_changed()
         ttk.Checkbutton(f,text="Fahrzeug steht sicher im Freien; kein weiteres Diagnoseprogramm aktiv.",variable=self.confirm).pack(anchor="w",pady=8)
         row=ttk.Frame(f);row.pack(fill="x")
         self.start_button=ttk.Button(row,text="Start",command=self.start);self.start_button.pack(side="left")
@@ -53,6 +66,45 @@ class KwpLongDialog:
         self.output=tk.Text(f,height=15,wrap="word");self.output.pack(fill="both",expand=True)
         self.refresh()
         self.window.after(100,self.poll)
+
+    def profile_key(self):
+        return next(k for k,v in logger.PROFILE_LABELS.items() if v==self.profile.get())
+
+    def profile_changed(self):
+        key=self.profile_key()
+        custom=self.custom_pids if key=="custom" else None
+        periods=logger.profile_periods(key,custom)
+        self.custom_button.configure(state="normal" if key=="custom" else "disabled")
+        self.profile_hint.set(f"{len(periods)} gewünschte PIDs; Geschwindigkeit bleibt enthalten. Nur tatsächlich unterstützte Werte werden abgefragt.")
+
+    def choose_custom(self):
+        if self.worker is not None:return
+        from .obd_replay import PIDS,STATE_PIDS
+        window=tk.Toplevel(self.window)
+        window.title("Messgrößen auswählen")
+        window.transient(self.window);window.grab_set()
+        variables={}
+        for i,cmd in enumerate(logger.PERIODS):
+            pid=int(cmd[2:],16)
+            name=PIDS[pid][0] if pid in PIDS else STATE_PIDS.get(pid,"MIL / Fehleranzahl")
+            var=tk.BooleanVar(value=cmd=="010D" or cmd in self.custom_pids)
+            variables[cmd]=var
+            b=ttk.Checkbutton(window,text=f"{cmd} – {name}",variable=var)
+            b.grid(row=i//2,column=i%2,sticky="w",padx=8,pady=4)
+            if cmd=="010D":b.configure(state="disabled")
+        def close():
+            window.destroy()
+            self.window.grab_set()
+        def save():
+            selected=tuple(k for k,v in variables.items() if v.get())
+            if len(selected)<2:
+                messagebox.showerror("Auswahl","Mindestens eine weitere Messgröße wählen.",parent=window)
+                return
+            self.custom_pids=selected
+            self.profile_changed();close()
+        ttk.Button(window,text="Übernehmen",command=save).grid(row=8,column=0,pady=8)
+        ttk.Button(window,text="Abbrechen",command=close).grid(row=8,column=1,pady=8)
+        window.protocol("WM_DELETE_WINDOW",close)
 
     def destroyed(self,event):
         if event.widget is self.window:self.stop.set()
@@ -72,18 +124,22 @@ class KwpLongDialog:
                 raise ValueError("ECU wählen, Dauer 1–300 s")
             if mode=="record" and (not port or not confirmed):
                 raise ValueError("Port und Standbedingungen bestätigen")
+            profile=self.profile_key();custom=self.custom_pids if profile=="custom" else None
+            logger.profile_periods(profile,custom)
             path=drive_logger.new_path()
         except (ValueError,OSError) as exc:
             messagebox.showerror("Start",str(exc),parent=self.window);return
         self.path=path;self.stop.clear();self.series=[]
+        self.profile_box.configure(state="disabled");self.custom_button.configure(state="disabled")
         self.start_button.configure(state="disabled");self.open_button.configure(state="disabled")
         self.stop_button.configure(state="normal");self.chart_button.configure(state="disabled")
         self.status.set("Aufzeichnung läuft – Fahrzeug im Stand lassen.")
         def run():
             try:
-                if mode=="demo":logger.demo(path,target,seconds,cancelled=self.stop.is_set)
+                if mode=="demo":logger.demo(path,target,seconds,cancelled=self.stop.is_set,profile=profile,custom=custom)
                 else:logger.capture(port,target,path,seconds=seconds,confirmed=confirmed,
-                                    cancelled=self.stop.is_set,notify=lambda n:self.messages.put(("progress",n)))
+                                    cancelled=self.stop.is_set,notify=lambda n:self.messages.put(("progress",n)),
+                                    profile=profile,custom=custom)
                 self.messages.put(("done",logger.analyze(path)))
             except Exception as exc:self.messages.put(("error",str(exc)))
         self.worker=threading.Thread(target=run);self.worker.start()
@@ -93,6 +149,8 @@ class KwpLongDialog:
         r=report.get("result") or {}
         lines=[f"{report['kind']} / ECU {report['target']} / {report['requests']} Abfragen",
                f"Status: {r.get('status','unvollständig')} / Sitzung beendet: {r.get('close_confirmed')}",
+               f"Messprofil: {logger.PROFILE_LABELS.get(report.get('profile'),'unbekannt')}",
+               f"Nicht unterstützte gewünschte PIDs: {r.get('unavailable',[])}",
                f"Zeitsteuerung: {report.get('scheduler','unbekannt')}",
                f"Ausgelassene geplante Zeitfenster: {sum(r.get('missed_slots',{}).values())}",
                f"Deaktivierte Kanäle: {r.get('disabled',{})}",str(self.path),""]
@@ -122,6 +180,7 @@ class KwpLongDialog:
                     self.start_button.configure(state="normal");self.open_button.configure(state="normal")
                     self.stop_button.configure(state="disabled")
                     self.confirm.set(False)
+                    self.profile_box.configure(state="readonly");self.profile_changed()
         except queue.Empty:pass
         self.window.after(100,self.poll)
 

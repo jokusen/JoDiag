@@ -174,3 +174,72 @@ class AdaptiveScheduleTests(unittest.TestCase):
             rows[1]["effective_period_s"]=0
             (p/"measurements.jsonl").write_text("".join(json.dumps(r)+"\n" for r in rows))
             with self.assertRaises(ValueError):l.analyze(p)
+
+class ProfileTests(unittest.TestCase):
+    def test_all_profiles_bound_and_speed(self):
+        for key in l.PROFILES:
+            plan=l.profile_periods(key)
+            self.assertIn("010D",plan)
+            self.assertLessEqual(set(plan),set(l.PERIODS))
+            self.assertGreater(len(plan),1)
+        self.assertEqual(l.profile_periods("gesamt"),l.PERIODS)
+        self.assertEqual(set(l.profile_periods("custom",["0114"])),{"010D","0114"})
+        for key,custom in [("bad",None),("custom",[]),("custom",["010D"]),("custom",["04"]),("custom",["010C","010C"]),("gesamt",["010C"])]:
+            with self.assertRaises(ValueError):l.profile_periods(key,custom)
+
+    def test_profiles_full_simulated_capture(self):
+        with tempfile.TemporaryDirectory() as d:
+            for profile in l.PROFILE_LABELS:
+                p=Path(d)/profile
+                custom=["0114","0105"] if profile=="custom" else None
+                plan=l.profile_periods(profile,custom)
+                result=l.demo(p,"7A",60,profile=profile,custom=custom)
+                report,series=l.analyze(p)
+                rows=kwp_live.replay(p/"measurements.jsonl")
+                self.assertEqual(result["status"],"duration_limit")
+                self.assertTrue(result["close_confirmed"])
+                self.assertFalse(result["road_qualified"])
+                self.assertEqual(report["profile"],profile)
+                self.assertEqual(report["kind"],"simulation")
+                self.assertEqual(rows[1]["command"],"010D")
+                self.assertEqual({r["command"] for r in rows[1:]},set(plan))
+                self.assertTrue(all(b["elapsed_s"]-a["response_elapsed_s"]>=l.MIN_PAUSE-1e-8 for a,b in zip(rows,rows[1:])))
+
+    def test_lambda_does_not_poll_unadvertised(self):
+        case=LongTests()
+        case.setUp()
+        try:
+            r=case.capture(profile="lambda")
+            self.assertEqual(r["status"],"duration_limit")
+            self.assertIn("0114",r["unavailable"])
+            self.assertNotIn("0114",case.a.commands)
+        finally:case.tmp.cleanup()
+
+    def test_profile_tampering_rejected(self):
+        with tempfile.TemporaryDirectory() as d:
+            p=Path(d)/"lambda"
+            l.demo(p,"7A",30,profile="lambda")
+            scope=json.loads((p/"session.json").read_text())
+            scope["profile"]="gesamt"
+            (p/"session.json").write_text(json.dumps(scope))
+            with self.assertRaises(ValueError):l.analyze(p)
+
+    def test_lambda_prioritization_at_observed_service_cost(self):
+        def simulate(profile):
+            s=l.CapacitySchedule(l.profile_periods(profile),0.)
+            now=l.MIN_PAUSE
+            n=defaultdict(int)
+            while now<60:
+                cmd,due=s.next(now)
+                now=max(due,now)
+                if now>=60:break
+                n[cmd]+=1
+                s.observe(cmd,now,.58)
+                now+=.58
+            return n
+        baseline=simulate("gesamt")
+        lam=simulate("lambda")
+        self.assertGreater(lam["0114"],baseline["0114"])
+        self.assertGreater(lam["0115"],baseline["0115"])
+        self.assertLessEqual(sum(lam.values()),math.ceil(60/.58))
+        print("PROFILE_MODEL",dict(baseline),dict(lam))

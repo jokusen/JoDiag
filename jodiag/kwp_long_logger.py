@@ -27,6 +27,36 @@ PERIODS = {"010D": 1.5, "010C": 1.5, "0104": 3, "010B": 4,
            "0101": 30, "0113": 30}
 assert set(PERIODS) <= kwp_live.READS
 
+# All profiles use the existing read allowlist and mandatory speed observation.
+# Names describe measurement focus, not permission to drive.
+PROFILES = {
+    "gesamt": dict(PERIODS),
+    "dynamik": {"010D":1.5,"010C":1.5,"0104":2,"010B":3,"0111":3,
+                "010E":5,"0105":15},
+    "lambda": {"010D":3,"0114":1,"0115":1,"0106":2,"0103":5,
+               "010C":4,"0107":15,"0105":10,"0113":30},
+    "warmlauf": {"010D":3,"0105":2,"010C":3,"0103":5,"0106":5,
+                 "010F":8,"010B":6,"0107":20},
+}
+PROFILE_LABELS = {"gesamt":"Gesamtdiagnose","dynamik":"Fahrtdynamik (Stand)",
+                  "lambda":"Lambda / Gemischregelung","warmlauf":"Warmlauf",
+                  "custom":"Benutzerdefiniert"}
+
+def profile_periods(profile="gesamt", custom=None):
+    if not isinstance(profile,str):raise ValueError("Ungültiges Messprofil")
+    if profile in PROFILES and custom is None:
+        return dict(PROFILES[profile])
+    if profile != "custom" or not isinstance(custom,(list,tuple)) or not custom:
+        raise ValueError("Ungültiges Messprofil")
+    if len(custom)>len(PERIODS) or any(type(c) is not str or c not in PERIODS for c in custom):
+        raise ValueError("Nur freigegebene Standard-PIDs auswählen")
+    if not any(k!="010D" for k in custom):
+        raise ValueError("Mindestens eine zusätzliche Messgröße wählen")
+    if len(set(custom))!=len(custom):
+        raise ValueError("PID doppelt ausgewählt")
+    return {k:v for k,v in PERIODS.items() if k=="010D" or k in custom}
+
+
 SCHEDULER = "adaptive_capacity_v1"
 INITIAL_SERVICE_S = .65  # conservative start from measured Clio timing
 UTILIZATION = .85       # budget based on complete request+storage+pause time
@@ -106,7 +136,8 @@ def _wait(until, clock, sleep, cancelled):
 
 def capture(port, target, path, *, seconds=60, confirmed=False,
             cancelled=lambda:False, notify=lambda n:None, factory=open_serial,
-            kind="recorded", clock=time.monotonic, sleep=time.sleep):
+            kind="recorded", clock=time.monotonic, sleep=time.sleep,
+            profile="gesamt", custom=None):
     if (confirmed is not True or not isinstance(port,str) or not port.strip()
             or target not in TARGETS or type(seconds) is not int
             or not 1<=seconds<=MAX_SECONDS):
@@ -114,6 +145,7 @@ def capture(port, target, path, *, seconds=60, confirmed=False,
     if (kind not in ("recorded","simulation") or
             (factory is open_serial) != (kind=="recorded")):
         raise ValueError("Transport provenance mismatch")
+    requested=profile_periods(profile,custom)
     if cancelled():
         return {"status":"cancelled_before_start"}
     p=Path(path)
@@ -122,7 +154,7 @@ def capture(port, target, path, *, seconds=60, confirmed=False,
     p.mkdir(mode=0o700,exist_ok=False)
     drive_logger._json_file(p/"session.json",{
         "schema":SCHEMA,"kind":kind,"target":target,"port":port,"baud":115200,
-        "duration_limit_s":seconds,"periods_s":PERIODS,"minimum_pause_s":MIN_PAUSE,
+        "duration_limit_s":seconds,"periods_s":requested,"profile":profile,"minimum_pause_s":MIN_PAUSE,
         "stationary_only":True,"road_qualified":False,"scheduler":SCHEDULER})
     origin=clock()
     count=0
@@ -183,9 +215,11 @@ def capture(port, target, path, *, seconds=60, confirmed=False,
                         if len(known)!=1 or known[0].get("ecu")!=target:
                             return "unexpected_source"
                         supported={"01"+v for v in known[0].get("supported",[])}
-                        active={k:v for k,v in PERIODS.items() if k in supported}
-                        event("inventory",supported=sorted(supported),selected=active)
+                        active={k:v for k,v in requested.items() if k in supported}
+                        event("inventory",supported=sorted(supported),selected=active,
+                              unavailable=sorted(set(requested)-set(active)))
                         if "010D" not in active:return "stationary_speed_unavailable"
+                        if len(active)<2:return "no_profile_measurements"
                         # Check speed first; not a vehicle-motion safety interlock.
                         start=clock()
                         deadline=start+seconds
@@ -247,11 +281,12 @@ def capture(port, target, path, *, seconds=60, confirmed=False,
         event("end",status=status)
     result={"status":status,"requests":count,"close_confirmed":close_ok,
             "supported":sorted(supported),"disabled":disabled,"missed_slots":dict(missed),
-            "road_qualified":False,"scheduler":SCHEDULER,
+            "road_qualified":False,"scheduler":SCHEDULER,"profile":profile,
+            "unavailable":sorted(set(requested)-supported),
             "measurement_window_s":measuring_s,
             "sample_counts":dict(sampled),
             "original_target_shortfall":{k:max(0,int(measuring_s/v)-sampled[k])
-                                         for k,v in PERIODS.items() if k in supported},
+                                         for k,v in requested.items() if k in supported},
             "final_service_s":schedule.service_s if schedule else None,
             "final_effective_periods_s":{k:schedule.period(k) for k in schedule.active}
                                          if schedule else {}}
@@ -259,13 +294,19 @@ def capture(port, target, path, *, seconds=60, confirmed=False,
     return result
 
 
-def demo(path, target="7A", seconds=30, *, cancelled=lambda:False):
+def demo(path, target="7A", seconds=30, *, cancelled=lambda:False,
+         profile="gesamt", custom=None):
     """Existing simulator plus virtual scheduler clock; no hardware."""
     from .simulator import SimTransport
     from .kwp_lab import frame
     if target not in TARGETS:raise ValueError("Invalid target")
     pids={"010D":"41 0D 00","010C":"41 0C 0C 80","0105":"41 05 5A",
           "0104":"41 04 10","010B":"41 0B 24"}
+    # Complete synthetic fixture for the selectable profiles. Not real data.
+    pids.update({"0106":"41 06 80","0107":"41 07 80","010E":"41 0E 90",
+                 "010F":"41 0F 40","0111":"41 11 20","0114":"41 14 64 80",
+                 "0115":"41 15 50 80","0103":"41 03 02 00",
+                 "0101":"41 01 00 00 00 00","0113":"41 13 03"})
     mask=sum(1<<(32-int(c[2:],16)) for c in pids)
     replies={c:"OK" for c in kwp_live.SETUP+("ATTP5","ATSW00","ATSH81"+target+"F1","ATPC")}
     replies.update({"ATI":"ELM327 v2.3","STDI":"vLinker FS r2",
@@ -275,7 +316,8 @@ def demo(path, target="7A", seconds=30, *, cancelled=lambda:False):
     tick=[0.]
     def sleep(n):tick[0]+=n
     return capture("SIM",target,path,seconds=seconds,confirmed=True,kind="simulation",
-                   factory=lambda *_:SimTransport(replies),clock=lambda:tick[0],sleep=sleep,cancelled=cancelled)
+                   factory=lambda *_:SimTransport(replies),clock=lambda:tick[0],sleep=sleep,cancelled=cancelled,
+                   profile=profile,custom=custom)
 
 
 def analyze(path):
@@ -284,12 +326,34 @@ def analyze(path):
     if (scope.get("schema")!=SCHEMA or scope.get("kind") not in ("recorded","simulation")
             or scope.get("target") not in TARGETS or scope.get("stationary_only") is not True):
         raise ValueError("Unbekannte Aufzeichnung")
+    profile=scope.get("profile","gesamt")
+    if profile=="custom":
+        stored=scope.get("periods_s")
+        if not isinstance(stored,dict):raise ValueError("Missing profile")
+        requested=profile_periods(profile,list(stored))
+    else:
+        requested=profile_periods(profile)
+    if scope.get("periods_s")!=requested:
+        raise ValueError("Stored profile differs")
     rows=kwp_live.replay(p/"measurements.jsonl")
     if len(rows)>MAX_REQUESTS or any(r.get("target")!=scope["target"] for r in rows):
         raise ValueError("Aufzeichnung außerhalb des Umfangs")
     if rows and (rows[0]["command"]!="0100" or
-                 any(r["command"] not in PERIODS for r in rows[1:])):
+                 any(r["command"] not in requested for r in rows[1:])):
         raise ValueError("Unerwartete Abfrage")
+    if rows and len(rows)>1:
+        discovery=rows[0]["records"]
+        if (rows[0]["status"]!="ok" or len(discovery)!=1
+                or discovery[0].get("ecu")!=scope["target"]):
+            raise ValueError("Unconfirmed discovery")
+        advertised={"01"+v for v in discovery[0].get("supported",[])}
+        if any(r["command"] not in advertised for r in rows[1:]):
+            raise ValueError("Unadvertised recorded PID")
+        if rows[1]["command"]!="010D":
+            raise ValueError("Missing first speed observation")
+        for r in rows[1:-1]:
+            if r["command"]=="010D" and (r["status"]!="ok" or r["records"][0].get("value")!=0):
+                raise ValueError("Recording continues after failed stationary check")
     result=json.loads((p/"result.json").read_text(encoding="utf-8")) if (p/"result.json").is_file() else None
     if result is not None and result.get("requests")!=len(rows):
         raise ValueError("Anzahl der Abfragen stimmt nicht")
@@ -299,13 +363,13 @@ def analyze(path):
     actual_times={}
     planned_periods={}
     for r in rows:
-        if r["command"] in PERIODS:
+        if r["command"] in requested:
             t=r.get("elapsed_s")
             if type(t) not in (int,float) or not math.isfinite(t):raise ValueError("Invalid timestamp")
             actual_times.setdefault(r["command"],[]).append(t)
             if scope.get("scheduler")==SCHEDULER:
                 v=r.get("effective_period_s")
-                if type(v) not in (int,float) or not math.isfinite(v) or v<PERIODS[r["command"]]:
+                if type(v) not in (int,float) or not math.isfinite(v) or v<requested[r["command"]]:
                     raise ValueError("Invalid effective period")
                 planned_periods.setdefault(r["command"],[]).append((t,v))
         for record in r["records"]:
@@ -316,7 +380,7 @@ def analyze(path):
     adjusted=[]
     for s in series:
         cmd=by_label.get(s.label)
-        period=PERIODS.get(cmd)
+        period=requested.get(cmd)
         effective=dict(planned_periods.get(cmd,[]))
         points=[]
         for x,y in s.points:
@@ -336,11 +400,11 @@ def analyze(path):
     intervals={}
     for cmd,times in actual_times.items():
         gaps=[b-a for a,b in zip(times,times[1:])]
-        intervals[cmd]={"samples":len(times),"original_target_s":PERIODS[cmd],
+        intervals[cmd]={"samples":len(times),"original_target_s":requested[cmd],
                         "mean_interval_s":sum(gaps)/len(gaps) if gaps else None,
                         "max_interval_s":max(gaps) if gaps else None}
     return {"kind":scope["kind"],"target":scope["target"],"requests":len(rows),
-            "scheduler":scope.get("scheduler","fixed_v1"),"intervals":intervals,
+            "scheduler":scope.get("scheduler","fixed_v1"),"profile":profile,"intervals":intervals,
             "statuses":dict(Counter(r["status"] for r in rows)),
             "channels":channels,"result":result,"road_qualified":False},series
 
@@ -353,6 +417,8 @@ def main():
         a.add_argument("--target",choices=TARGETS,required=True)
         a.add_argument("--seconds",type=int,default=60)
         a.add_argument("--out",type=Path)
+        a.add_argument("--profile",choices=PROFILE_LABELS,default="gesamt")
+        a.add_argument("--pid",action="append",choices=PERIODS)
         if action=="record":
             a.add_argument("--port",required=True)
             a.add_argument("--confirm-stationary",action="store_true")
@@ -361,8 +427,9 @@ def main():
     if args.action=="analyze":p=args.path
     else:
         p=args.out or drive_logger.new_path()
-        if args.action=="demo":demo(p,args.target,args.seconds)
-        else:capture(args.port,args.target,p,seconds=args.seconds,confirmed=args.confirm_stationary)
+        if args.action=="demo":demo(p,args.target,args.seconds,profile=args.profile,custom=args.pid)
+        else:capture(args.port,args.target,p,seconds=args.seconds,confirmed=args.confirm_stationary,
+                     profile=args.profile,custom=args.pid)
     report,_=analyze(p)
     print(json.dumps({"path":str(p),**report},ensure_ascii=False,indent=2))
 

@@ -67,3 +67,63 @@ Missed-Slots-Maß ist nicht direkt mit dem alten vergleichbar.
 
 Alle Hardware-/Standbedingungen, Grenzen, Adressen und erlaubten
 Anfragen bleiben unverändert. Kein Fahrbetrieb freigegeben.
+
+## Messprofile
+
+Die adaptive Standmessung am Clio wurde am 23.12.2026 nachgewiesen:
+86/86 Abfragen erfolgreich, 0 negative Antworten, Abschluss bestätigt,
+15 PIDs / 14 numerische Kanäle. Drehzahl 3,85 s, Geschwindigkeit 3,83 s
+mittlere Istintervalle gegenüber jeweils 6,38 s vorher. Gemessene
+Mindestzeit zwischen Antwort und nächster Abfrage 0,328 s.
+Keine ausgelassenen adaptiven Zeitfenster; ursprüngliche Sollwerte bleiben
+eine separate Referenz und wurden nicht durchgehend erreicht.
+
+Der nächste Kandidat ergänzt Gesamtdiagnose (15 PIDs), Fahrtdynamik (7),
+Lambda (9), Warmlauf (8) und eine freie Auswahl aus derselben bestehenden
+Standard-PID-Allowlist. Geschwindigkeit bleibt in jedem Profil enthalten
+und ist die erste Messabfrage. Keine Änderung der Standpflicht.
+Nicht angekündigte PIDs werden nicht gesendet und separat ausgewiesen.
+Das gewählte Profil und die Sollintervalle stehen im lokalen Sitzungsbeleg;
+die bisherige Aufzeichnung ist weiterhin lesbar. Alle Messintervalle
+sind Wunschwerte; die bestehende adaptive Steuerung budgetiert sie.
+
+Synthetischer Vergleich bei 0,58 s Zykluszeit über 60 s (kein Fahrzeugtest):
+Gesamtprofil 5/5 Sondenmessungen, Lambdaprofil 24/23. Auch im Lambdaprofil
+bleibt die Abtastrate zu gering für belastbare Aussagen über schnelle
+Sondenschaltvorgänge; dazu ggf. vorhandenen fokussierten Standtest oder
+ein geeignetes Oszilloskop einsetzen. Geschwindigkeit und andere
+Kontextwerte werden im Lambda-Profil entsprechend seltener gelesen.
+
+CLI-Beispiele (offline):
+    python -m jodiag.kwp_long_logger demo --target 7A --profile lambda --seconds 60
+    python -m jodiag.kwp_long_logger demo --target 7A --profile custom --pid 0114 --pid 0105
+
+## Vorbereitung der Fahrqualifikation (offen, keine Freigabe)
+
+Der erfolgreiche Standtest qualifiziert nur die konkrete Adapter-/Firmware-
+Kombination, ausgewählte ECU-Adresse und dort erprobte Standardabfragen.
+Er beweist nicht, dass die Diagnosekommunikation unter Fahrtbedingungen
+ohne Einfluss auf andere Fahrzeugfunktionen bleibt.
+
+1. Vorhandene Fahrzeug- und Adapterdokumentation auf Eignung von KWP-Lese-
+   abfragen bei Fahrt, elektrische Anforderungen und Sitzungsgrenzen prüfen.
+   Bei fehlenden belastbaren Angaben zunächst keine Straßenfahrt.
+2. Auf abgesichertem Prüfplatz bzw. mit geeignetem isoliertem Prüfaufbau
+   vollständigen Kommunikationspfad unabhängig beobachten. Nur die
+   bereits erprobte Lese-Allowlist, keine OEM-Dienste, Schreibzugriffe,
+   Fehlerlöschung, Stellgliedtests, Auto-Scan oder Protokollwechsel.
+   Prüfen: Antwortzeiten, zusätzliche Buslast, Sitzungsende, Abschaltung
+   bei Fehlern/Unterspannung, Adapter- oder Laptop-Ausfall und Verbindung.
+3. Das spätere getrennte Fahrtprofil mit konservativer Abfragelast,
+   festen Grenzen, lokalem Start/Stopp, sicherer Befestigung,
+   Stromversorgung und vollständigem Diagnoseverlauf qualifizieren.
+   Tests bei Bewegung zunächst nur unter kontrollierten Bedingungen
+   außerhalb des öffentlichen Straßenverkehrs, mit Aufsicht.
+   Keine Bedienung durch den Fahrer, kein Fernstart während der Fahrt.
+4. Nur nach dokumentierter Prüfung und getrenntem Freigabeentscheid
+   über eine geeignete Straßenfahrt entscheiden. Bis dahin bleibt
+   road_qualified=false. Die bestehende Geschwindigkeitsprüfung darf
+   nicht als Sicherheitsverriegelung oder Freigabe missverstanden werden.
+
+Kein Nachweis aus Simulationen, ACKs oder früheren Standmessungen allein
+ersetzt diese Fahrqualifikation. Keine neue Hardwareprüfung erfolgt.
