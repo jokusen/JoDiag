@@ -58,7 +58,7 @@ class DriveDialog:
         self.stop_button.pack(side="left", padx=8)
         self.open_button = ttk.Button(row, text="Gespeicherte Fahrt auswerten", command=self.open)
         self.open_button.pack(side="left")
-        self.kwp_button = ttk.Button(f, text="Clio / KWP2000 Langzeitmessung (Stand)", command=self.open_kwp)
+        self.kwp_button = ttk.Button(f, text="Clio / KWP2000 – Stand / Bewegungstest", command=self.open_kwp)
         self.kwp_button.pack(anchor="w", pady=3)
         ttk.Label(f, textvariable=self.status, wraplength=680).pack(anchor="w", pady=4)
         self.output = tk.Text(f, height=9, wrap="word")

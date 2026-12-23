@@ -1,4 +1,4 @@
-"""Stationary-only bounded FastInit logger for the proven Clio adapter path.
+"""Bounded FastInit stand logger and separate experimental closed-course trial.
 
 A single explicitly selected physical ECU per session. No automatic ECU scan,
 road authorization, writes, DTC clearing, alternate protocol or reconnect.
@@ -28,6 +28,8 @@ PREP_SECONDS = 60
 PREP_REQUESTS = 80
 PREP_PAUSE = .5
 PREP_VOLTAGE_INTERVAL = 10.
+TRIAL_SCOPE = "closed_course_trial_v1"
+TRIAL_MAX_SPEED = 15
 VOLTAGE_MIN = 11.8
 VOLTAGE_MAX = 15.
 # Desired periods in seconds, not guaranteed rates. Serial requests share one bus.
@@ -149,7 +151,13 @@ def _wait(until, clock, sleep, cancelled):
 def capture(port, target, path, *, seconds=60, confirmed=False,
             cancelled=lambda:False, notify=lambda n:None, factory=open_serial,
             kind="recorded", clock=time.monotonic, sleep=time.sleep,
-            profile="gesamt", custom=None, segmented=False):
+            profile="gesamt", custom=None, segmented=False, motion_trial=False,
+            trial_confirmed=False, ready=lambda:None):
+    if type(motion_trial) is not bool or type(trial_confirmed) is not bool:
+        raise ValueError("Invalid trial option")
+    if motion_trial and (trial_confirmed is not True or profile!=PREP_PROFILE or segmented):
+        raise ValueError("Separate closed-course trial confirmation and proven single-file preparation profile required")
+    if trial_confirmed and not motion_trial:raise ValueError("Trial confirmation without trial")
     if type(segmented) is not bool:raise ValueError("Invalid storage option")
     if (confirmed is not True or not isinstance(port,str) or not port.strip()
             or target not in TARGETS or type(seconds) is not int
@@ -174,7 +182,8 @@ def capture(port, target, path, *, seconds=60, confirmed=False,
         "schema":SCHEMA,"kind":kind,"target":target,"port":port,"baud":115200,
          "duration_limit_s":seconds,"periods_s":requested,"profile":profile,"minimum_pause_s":pause,
         **({"request_limit":limit,"voltage_interval_s":PREP_VOLTAGE_INTERVAL} if prep else {}),
-        "stationary_only":True,"road_qualified":False,"scheduler":SCHEDULER,
+        "stationary_only":not motion_trial,"road_qualified":False,"scheduler":SCHEDULER,
+        **({"test_scope":TRIAL_SCOPE,"observed_speed_limit_kmh":TRIAL_MAX_SPEED} if motion_trial else {}),
         **({"storage":SEGMENT_FORMAT,"segment_rows":SEGMENT_ROWS} if segmented else {})})
     origin=clock()
     count=0
@@ -188,6 +197,7 @@ def capture(port, target, path, *, seconds=60, confirmed=False,
     measuring_s=0.
     voltage_checks=0
     last_voltage_v=None
+    movement_observed=False
     with (storage.Segments(p,segment_rows=SEGMENT_ROWS,max_rows=limit) if segmented else
           (p/"measurements.jsonl").open("x",encoding="utf-8")) as log, \
          (p/"events.jsonl").open("x",encoding="utf-8") as events:
@@ -230,7 +240,7 @@ def capture(port, target, path, *, seconds=60, confirmed=False,
                 setup_started=False
                 try:
                     def run():
-                        nonlocal setup_started,supported,schedule,measuring_s,voltage_checks,last_voltage_v
+                        nonlocal setup_started,supported,schedule,measuring_s,voltage_checks,last_voltage_v,movement_observed
                         if cancelled():return "cancelled"
                         info=elm_probe.probe(t)
                         event("adapter",info=info)
@@ -321,9 +331,21 @@ def capture(port, target, path, *, seconds=60, confirmed=False,
                                         continue
                                     event("communication_stop",command=cmd,status=row["status"])
                                     return "communication_stop"
-                                if cmd=="010D" and row["records"][0].get("value")!=0:
-                                    event("motion_detected")
-                                    return "motion_detected"
+                                if cmd=="010D":
+                                    speed=row["records"][0].get("value")
+                                    if not motion_trial or sampled[cmd]==1:
+                                        if speed!=0:
+                                            event("motion_detected")
+                                            return "motion_detected"
+                                        if motion_trial:
+                                            if cancelled():return "cancelled"
+                                            event("trial_start_stationary")
+                                            ready()
+                                    elif type(speed) not in (int,float) or not 0<=speed<=TRIAL_MAX_SPEED:
+                                        event("trial_speed_limit")
+                                        return "trial_speed_limit"
+                                    elif speed>0:
+                                        movement_observed=True
                                 slots=max(0,math.floor(max(0,started-due)/period))
                                 if slots:
                                     missed[cmd]+=slots
@@ -354,6 +376,7 @@ def capture(port, target, path, *, seconds=60, confirmed=False,
             "road_qualified":False,"scheduler":SCHEDULER,"profile":profile,
             "unavailable":sorted(set(requested)-supported),
             "measurement_window_s":measuring_s,
+            **({"test_scope":TRIAL_SCOPE,"movement_observed":movement_observed} if motion_trial else {}),
             **({"measurement_segments":log.entries} if segmented else {}),
             **({"voltage_checks":voltage_checks,"last_adapter_voltage_v":last_voltage_v,
                 "request_limit":limit,"minimum_pause_s":pause} if prep else {}),
@@ -368,7 +391,7 @@ def capture(port, target, path, *, seconds=60, confirmed=False,
 
 
 def demo(path, target="7A", seconds=30, *, cancelled=lambda:False,
-         profile="gesamt", custom=None, segmented=False):
+         profile="gesamt", custom=None, segmented=False, motion_trial=False):
     """Existing simulator plus virtual scheduler clock; no hardware."""
     from .simulator import SimTransport
     from .kwp_lab import frame
@@ -388,9 +411,14 @@ def demo(path, target="7A", seconds=30, *, cancelled=lambda:False,
     replies.update({k:frame(v,int(target,16)) for k,v in pids.items()})
     tick=[0.]
     def sleep(n):tick[0]+=n
+    class TrialTransport(SimTransport):
+        def write(self,data):
+            if data==b"010D\r" and "010D" in self.commands:
+                self.replies["010D"]=frame("41 0D 0A",int(target,16))
+            return super().write(data)
     return capture("SIM",target,path,seconds=seconds,confirmed=True,kind="simulation",
-                   factory=lambda *_:SimTransport(replies),clock=lambda:tick[0],sleep=sleep,cancelled=cancelled,
-                   profile=profile,custom=custom,segmented=segmented)
+                   factory=lambda *_:(TrialTransport if motion_trial else SimTransport)(replies),clock=lambda:tick[0],sleep=sleep,cancelled=cancelled,
+                   profile=profile,custom=custom,segmented=segmented,motion_trial=motion_trial,trial_confirmed=motion_trial)
 
 
 def read_measurements(path):
@@ -414,8 +442,12 @@ def read_measurements(path):
 def analyze(path):
     p=Path(path)
     scope=json.loads((p/"session.json").read_text(encoding="utf-8"))
+    motion_trial=scope.get("test_scope")==TRIAL_SCOPE
     if (scope.get("schema")!=SCHEMA or scope.get("kind") not in ("recorded","simulation")
-            or scope.get("target") not in TARGETS or scope.get("stationary_only") is not True):
+            or scope.get("target") not in TARGETS
+            or scope.get("stationary_only") is not (not motion_trial)
+            or (not motion_trial and "test_scope" in scope)
+            or (motion_trial and (scope.get("profile")!=PREP_PROFILE or scope.get("observed_speed_limit_kmh")!=TRIAL_MAX_SPEED or scope.get("storage") is not None))):
         raise ValueError("Unbekannte Aufzeichnung")
     profile=scope.get("profile","gesamt")
     if profile=="custom":
@@ -453,12 +485,20 @@ def analyze(path):
             raise ValueError("Unadvertised recorded PID")
         if rows[1]["command"]!="010D":
             raise ValueError("Missing first speed observation")
-        for r in rows[1:-1]:
-            if r["command"]=="010D" and (r["status"]!="ok" or r["records"][0].get("value")!=0):
-                raise ValueError("Recording continues after failed stationary check")
+        for i,r in enumerate(rows[1:-1],1):
+            if r["command"]=="010D":
+                speed=r["records"][0].get("value")
+                valid=(type(speed) in (int,float) and 0<=speed<=TRIAL_MAX_SPEED) if motion_trial and i>1 else speed==0
+                if r["status"]!="ok" or not valid:
+                    raise ValueError("Recording continues after failed speed check")
     result=json.loads((p/"result.json").read_text(encoding="utf-8")) if (p/"result.json").is_file() else None
     if result is not None and result.get("requests")!=len(rows):
         raise ValueError("Anzahl der Abfragen stimmt nicht")
+    if motion_trial and result is not None:
+        speeds=[r["records"][0].get("value") for r in rows[1:] if r["command"]=="010D" and r["status"]=="ok"]
+        observed=any(type(v) in (int,float) and 0<v<=TRIAL_MAX_SPEED for v in speeds[1:]) and bool(speeds) and speeds[0]==0
+        if result.get("test_scope")!=TRIAL_SCOPE or result.get("movement_observed") is not observed or result.get("road_qualified") is not False:
+            raise ValueError("Trial result differs")
     if prep:
         checks=[]
         with (p/"events.jsonl").open(encoding="utf-8") as events:
@@ -535,7 +575,8 @@ def analyze(path):
     return {"kind":scope["kind"],"target":scope["target"],"requests":len(rows),
             "scheduler":scope.get("scheduler","fixed_v1"),"profile":profile,"intervals":intervals,
             "statuses":dict(Counter(r["status"] for r in rows)),
-            "channels":channels,"result":result,"road_qualified":False},series
+            "channels":channels,"result":result,"road_qualified":False,
+            **({"test_scope":TRIAL_SCOPE} if motion_trial else {})},series
 
 
 def main():

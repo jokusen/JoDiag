@@ -155,6 +155,7 @@ def review_session(path):
             "close_confirmed":(report.get("result") or {}).get("close_confirmed"),
             "observations":observations,"context":context,"assessment":"review_only",
             "road_qualified":False,
+            **({"test_scope":report["test_scope"],"movement_observed":(report.get("result") or {}).get("movement_observed")} if "test_scope" in report else {}),
             "note":"Heuristic review flags, not fault criteria. Sensor roles, operating temperature and load must be verified; sparse samples cannot measure switching speed."}
 
 

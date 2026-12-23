@@ -1,4 +1,4 @@
-"""Stationary KWP logger dialog, explicit local start and stop."""
+"""KWP logger dialog, explicit local stand/closed-course start and stop."""
 import tkinter as tk
 from tkinter import ttk,filedialog,messagebox
 import queue
@@ -11,8 +11,8 @@ from .multi_chart import MultiChart
 class KwpLongDialog:
     def __init__(self,parent):
         self.window=tk.Toplevel(parent)
-        self.window.title("JoDiag | KWP2000 Langzeitmessung – Stand")
-        self.window.geometry("760x580")
+        self.window.title("JoDiag | KWP2000 – Stand / Testgelände")
+        self.window.geometry("800x640")
         self.window.transient(parent)
         self.window.grab_set()
         self.window.protocol("WM_DELETE_WINDOW",self.close)
@@ -28,16 +28,18 @@ class KwpLongDialog:
         self.custom_pids=tuple(logger.PERIODS)
         self.profile_hint=tk.StringVar()
         self.confirm=tk.BooleanVar(value=False)
+        self.trial_ready=False
         self.segmented=tk.BooleanVar(value=False)
         self.status=tk.StringVar(value="Bereit – keine Fahrzeugverbindung")
         self.series=[]
         self.path=None
         f=ttk.Frame(self.window,padding=16);f.pack(fill="both",expand=True)
         ttk.Label(f,text="Clio – gezielte KWP2000-Langzeitmessung",font=("TkDefaultFont",16,"bold")).pack(anchor="w")
-        ttk.Label(f,text="Nur im Stand. Ein ausgewähltes Steuergerät; unterstützte Standardmesswerte werden automatisch erkannt. Keine Fahrfreigabe.",wraplength=700).pack(anchor="w",pady=8)
+        ttk.Label(f,text="Standmessungen und begrenzter Bewegungstest auf abgesperrtem Testgelände. Nur Standard-OBD2-Lesewerte, keine Freigabe für öffentliche Straßen.",wraplength=700).pack(anchor="w",pady=8)
         row=ttk.Frame(f);row.pack(fill="x")
-        ttk.Radiobutton(row,text="Demo (offline)",variable=self.mode,value="demo").pack(side="left")
-        ttk.Radiobutton(row,text="Standmessung",variable=self.mode,value="record").pack(side="left",padx=12)
+        ttk.Radiobutton(row,text="Demo (offline)",variable=self.mode,value="demo",command=self.profile_changed).pack(side="left")
+        ttk.Radiobutton(row,text="Standmessung",variable=self.mode,value="record",command=self.profile_changed).pack(side="left",padx=12)
+        ttk.Radiobutton(row,text="Bewegungstest (Testgelände)",variable=self.mode,value="trial",command=self.select_trial).pack(side="left")
         row=ttk.Frame(f);row.pack(fill="x",pady=8)
         ttk.Label(row,text="Port").pack(side="left")
         self.ports=ttk.Combobox(row,textvariable=self.port,state="readonly",width=10);self.ports.pack(side="left",padx=5)
@@ -57,7 +59,7 @@ class KwpLongDialog:
         self.custom_button.pack(side="left",padx=5)
         ttk.Label(f,textvariable=self.profile_hint,wraplength=700).pack(anchor="w")
         self.profile_changed()
-        ttk.Checkbutton(f,text="Fahrzeug steht sicher im Freien; kein weiteres Diagnoseprogramm aktiv.",variable=self.confirm).pack(anchor="w",pady=8)
+        ttk.Checkbutton(f,text="Start im Stand, sicher im Freien; kein weiteres Diagnoseprogramm aktiv.",variable=self.confirm).pack(anchor="w",pady=8)
         ttk.Checkbutton(f,text="Segmentierte Speicherung (Einzelmessung)",variable=self.segmented).pack(anchor="w")
         row=ttk.Frame(f);row.pack(fill="x")
         self.start_button=ttk.Button(row,text="Start",command=self.start);self.start_button.pack(side="left")
@@ -71,6 +73,15 @@ class KwpLongDialog:
         self.refresh()
         self.window.after(100,self.poll)
 
+    def select_trial(self):
+        if self.worker is not None:return
+        self.target.set("7A")
+        self.seconds.set(str(logger.PREP_SECONDS))
+        self.profile.set(logger.PROFILE_LABELS[logger.PREP_PROFILE])
+        self.segmented.set(False)
+        self.confirm.set(False)
+        self.profile_changed()
+
     def profile_key(self):
         return next(k for k,v in logger.PROFILE_LABELS.items() if v==self.profile.get())
 
@@ -79,7 +90,9 @@ class KwpLongDialog:
         custom=self.custom_pids if key=="custom" else None
         periods=logger.profile_periods(key,custom)
         self.custom_button.configure(state="normal" if key=="custom" else "disabled")
-        if key==logger.PREP_PROFILE:
+        if self.mode.get()=="trial":
+            self.profile_hint.set("Testgelände: ECU 7A, 60 s / 80 Abfragen maximal, Start im Stand. Schrittgeschwindigkeit, Beifahrer bedient. Keine öffentliche Straße.")
+        elif key==logger.PREP_PROFILE:
             self.profile_hint.set("Nur Stand / ECU 7A / maximal 60 s und 80 Abfragen. Adapterspannung etwa alle 10 s prüfen.")
         else:
             self.profile_hint.set(f"{len(periods)} gewünschte PIDs; Geschwindigkeit bleibt enthalten. Nur tatsächlich unterstützte Werte werden abgefragt.")
@@ -139,12 +152,25 @@ class KwpLongDialog:
             port=self.port.get();confirmed=self.confirm.get();segmented=self.segmented.get()
             if target not in logger.TARGETS or not 1<=seconds<=logger.MAX_SECONDS:
                 raise ValueError("ECU wählen, Dauer 1–300 s")
-            if mode=="record" and (not port or not confirmed):
+            if mode in ("record","trial") and (not port or not confirmed):
                 raise ValueError("Port und Standbedingungen bestätigen")
             profile=self.profile_key();custom=self.custom_pids if profile=="custom" else None
             logger.profile_periods(profile,custom)
             if profile==logger.PREP_PROFILE and (target!="7A" or seconds>logger.PREP_SECONDS):
                 raise ValueError("Fahrtest-Vorbereitung: nur ECU 7A, maximal 60 s im Stand")
+            trial=mode=="trial"
+            if trial:
+                if profile!=logger.PREP_PROFILE or target!="7A" or segmented:
+                    raise ValueError("Bewegungstest: festes Vorbereitungsprofil, ECU 7A, bisheriges Dateiformat")
+                if not messagebox.askyesno("Experimenteller Bewegungstest",
+                    "Nur abgesperrtes, nicht öffentliches Testgelände mit Erlaubnis, Motor läuft, Fahrzeug steht. "
+                    "Laptop und Kabel sicher befestigt, Beifahrer bedient; Fahrer schaut nicht auf den Rechner. "
+                    "Erst nach Start-im-Stand-Meldung langsam anfahren, bei Auffälligkeiten sicher anhalten. "
+                    "Maximal 60 s / 80 Leseabfragen; bei gemessener Geschwindigkeit über 15 km/h endet die Diagnose. "
+                    "Keine Geschwindigkeitsbegrenzung des Fahrzeugs und keine Straßenzulassung. "
+                    "Adapter-Eignung für Bewegung ist noch nicht bestätigt. Bedingungen erfüllt?",
+                    parent=self.window):
+                    return
             path=drive_logger.new_path()
         except (ValueError,OSError) as exc:
             messagebox.showerror("Start",str(exc),parent=self.window);return
@@ -153,13 +179,15 @@ class KwpLongDialog:
         self.batch_button.configure(state="disabled")
         self.start_button.configure(state="disabled");self.open_button.configure(state="disabled")
         self.stop_button.configure(state="normal");self.chart_button.configure(state="disabled")
-        self.status.set("Aufzeichnung läuft – Fahrzeug im Stand lassen.")
+        self.trial_ready=False
+        self.status.set("Bewegungstest: Fahrzeug steht, auf Startmeldung warten." if trial else "Aufzeichnung läuft – Fahrzeug im Stand lassen.")
         def run():
             try:
                 if mode=="demo":logger.demo(path,target,seconds,cancelled=self.stop.is_set,profile=profile,custom=custom,segmented=segmented)
                 else:logger.capture(port,target,path,seconds=seconds,confirmed=confirmed,
                                     cancelled=self.stop.is_set,notify=lambda n:self.messages.put(("progress",n)),
-                                    profile=profile,custom=custom,segmented=segmented)
+                                    profile=profile,custom=custom,segmented=segmented,
+                                    motion_trial=trial,trial_confirmed=trial,ready=lambda:self.messages.put(("trial_ready",None)))
                 self.messages.put(("done",logger.analyze(path)))
             except Exception as exc:self.messages.put(("error",str(exc)))
         self.worker=threading.Thread(target=run);self.worker.start()
@@ -167,6 +195,9 @@ class KwpLongDialog:
     def start_batch(self):
         if self.worker is not None:return
         mode=self.mode.get()
+        if mode=="trial":
+            messagebox.showerror("Profiltest","Im Bewegungstest nur den normalen Startknopf verwenden.",parent=self.window)
+            return
         port=self.port.get()
         if self.target.get()!="7A":
             messagebox.showerror("Profiltest","Für den gebündelten Clio-Test ECU 7A auswählen.",parent=self.window)
@@ -226,12 +257,14 @@ class KwpLongDialog:
                f"Zeitsteuerung: {report.get('scheduler','unbekannt')}",
                f"Ausgelassene geplante Zeitfenster: {sum(r.get('missed_slots',{}).values())}",
                f"Deaktivierte Kanäle: {r.get('disabled',{})}",str(self.path),""]
+        if report.get("test_scope")==logger.TRIAL_SCOPE:
+            lines += ["Experimenteller Bewegungstest (Testgelände)",f"Bewegung beobachtet: {r.get('movement_observed')}", "Keine öffentliche Fahrfreigabe."]
         if "measurement_segments" in r:
             lines.append(f"Geprüfte Messdateisegmente: {len(r['measurement_segments'])}")
         if report.get("profile")==logger.PREP_PROFILE:
             lines += [f"Spannungsprüfungen: {r.get('voltage_checks','unvollständig')}",
                       f"Letzte Adapterspannung: {r.get('last_adapter_voltage_v')} V",
-                      "Nur Stand; keine Fahrfreigabe."]
+                      "Testgelände; keine öffentliche Fahrfreigabe." if report.get("test_scope")==logger.TRIAL_SCOPE else "Nur Stand; keine Fahrfreigabe."]
         if r.get("final_service_s") is not None:
             lines += [f"Gemessener Zeitbedarf inkl. Pause: {r['final_service_s']:.3f} s",
                       f"Abweichung vom ursprünglichen Soll (Anzahl): {sum(r.get('original_target_shortfall',{}).values())}"]
@@ -249,7 +282,12 @@ class KwpLongDialog:
         try:
             while True:
                 k,v=self.messages.get_nowait()
-                if k=="progress":self.status.set(f"{v} Abfragen gespeichert")
+                if k=="progress":
+                    if self.trial_ready:self.status.set(f"Start im Stand bestätigt – Test läuft ({v} Abfragen). Nur Beifahrer bedient.")
+                    elif self.mode.get()!="trial":self.status.set(f"{v} Abfragen gespeichert")
+                elif k=="trial_ready":
+                    self.trial_ready=True
+                    self.status.set("Start im Stand bestätigt – Beifahrer: langsames Anfahren möglich.")
                 elif k=="batch_progress":self.status.set(v)
                 else:
                     if k=="done":
@@ -258,6 +296,7 @@ class KwpLongDialog:
                         self.show_batch(v);self.status.set("Profiltest beendet – Einzelberichte und Ergebnis prüfen.")
                     else:self.status.set("Abbruch: "+v)
                     self.worker=None
+                    self.trial_ready=False
                     self.batch_button.configure(state="normal")
                     self.start_button.configure(state="normal");self.open_button.configure(state="normal")
                     self.stop_button.configure(state="disabled")

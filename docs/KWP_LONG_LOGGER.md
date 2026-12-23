@@ -439,3 +439,43 @@ und zusammen 726 Anfragen ergeben unveränderte gespeicherte Berichte.
 Standmessung und automatischer Transfer im neuen Format noch offen.
 Die bestehenden Zeitgrenzen, Abfragepausen, Zieladressen und
 Fahrtsperren bleiben unverändert.
+
+## Erster experimenteller Bewegungstest (abgesperrtes Testgelände)
+
+Priorität ist die fahrbegleitende Standard-OBD2-Aufzeichnung, nicht der
+OEM-Decoder. Keine weiteren identischen Standtests erforderlich.
+Der neue, separat bestätigte GUI-Modus nutzt ausschließlich das am
+23.12.2026 real im Stand geprüfte Vorbereitungsprofil und die damalige
+Einzeldateispeicherung. Ziel 7A, FS r2/MIC3322 V2.3.04, 115200 Baud,
+maximal 60 s Messfenster/80 Fahrzeuganfragen, mindestens 500 ms Pause,
+Adapter-Spannungsabfrage etwa alle 10 s. Keine OEM-Abfragen, keine
+Wiederverbindung, keine Schreibfunktionen, keine Änderung der bisherigen
+Standmodi oder des passiven CAN-Qualifikationsverfahrens.
+
+Lokale Bedienung: abgesperrtes nicht öffentliches Gelände mit Erlaubnis,
+Fahrzeug in sicherem Zustand, Kabel und Laptop befestigt, Beifahrer
+bedient, Start bei laufendem Motor und Stillstand. Erst nach bestätigter
+erster Geschwindigkeit 0 langsam anfahren, bei Auffälligkeiten sicher
+anhalten. Gemessene Geschwindigkeit über 15 km/h beendet die Diagnose;
+dies ist keine Fahrzeug-Geschwindigkeitsbegrenzung und keine
+kontinuierliche Sicherheitsüberwachung. Datenabrisse, nicht akzeptierte
+Spannung oder negative Antworten beenden den Test; ATPC wird versucht.
+Nur die Software ist erprobt, Adapter-Eignung im bewegten Fahrzeug
+weiterhin nicht vom Hersteller bestätigt. Keine Nutzung auf öffentlichen
+Straßen aus dieser Teststufe ableiten.
+
+GUI: Clio / KWP2000 – Stand / Bewegungstest, Radiobutton Bewegungstest
+(Testgelände), vorausgewähltes Vorbereitungsprofil, 7A und 60 s, Port
+prüfen, Startbedingungen und separates Dialogfenster bestätigen.
+Normale Starttaste, nicht gebündelter Profiltest. Messdaten werden
+explizit als closed_course_trial_v1 gekennzeichnet; road_qualified bleibt
+false, auch wenn Bewegung beobachtet wurde. Bestehende Archivierung und
+Synchronisierung erkennen den neuen Testumfang; keine Änderung an der
+Transferkonfiguration. Der erste reale Test und dessen Transfer sind
+noch ausstehend. Die 15 km/h sind eine konservative Testgrenze, kein
+Herstellergrenzwert. Es wird keine automatische Freigabe erteilt.
+
+Offline: normaler Bewegungslauf, initiale Bewegung, gemessene
+Grenzüberschreitung, Spannungsabfall, Verbindungsfehler, fehlende
+Bestätigung/ungültiger Umfang getestet. Simulation 72 Fahrzeuganfragen,
+5 Spannungsprüfungen, Bewegung beobachtet, Sitzung beendet.
