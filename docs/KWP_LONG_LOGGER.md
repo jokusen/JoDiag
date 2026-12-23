@@ -191,3 +191,57 @@ auf 300 s/600 Abfragen begrenzt. Der passive Logger besitzt bereits
 segmentierte CAN-Dateien, ist aber noch nicht elektrisch qualifiziert.
 Der Archivimport verarbeitet mehrere abgeschlossene Sitzungen, ohne
 deren Zeitachsen als durchgehende Fahrt zusammenzufügen.
+
+## Erste Fahrreferenz – ohne Änderung der JoDiag-Fahrtsperre
+
+Die sechs abgeschlossenen Langzeit-/Profilaufzeichnungen wurden auf musik1
+erneut aus den importierten Originaldateien geprüft: 384 Anfragen,
+384 positive Antworten, sechs bestätigte Protokollabschlüsse.
+Die minimale beobachtete Pause nach einer Antwort betrug 0,328 s,
+die maximale 2,266 s. Dies sind Host-Zeitstempel, keine Messung des
+elektrischen K-Line-Verkehrs. Die beiden älteren generischen Sitzungen
+bleiben separat; insgesamt acht Sitzungen und 467 Anfragen.
+Die Adapterspannung wird bislang nur beim Verbindungsaufbau abgefragt.
+Ein Standtest mit gleicher Konfiguration ist nicht erneut erforderlich.
+
+Die Normübersicht ISO 14230-4 beschreibt emissionsbezogene OBD-Kommunikation
+(https://www.iso.org/standard/28826.html). Die Vgate-Produktunterlagen
+(https://www.vgatemall.com/products-detail/i-19/) belegen keinen
+fahrzeugspezifischen Sicherheitsnachweis für unsere eigene Anwendung.
+Es wurde keine elektrische Messung am Fahrzeug vorgenommen.
+
+Praktischer Referenzweg mit dem vorhandenen iCarsoft CR MAX BT:
+https://www.icarsoft.com/products/cr-max-bt
+https://device.report/manuals/icarsoft-cr-max-bt-user-manual
+(Abschnitte Sicherheitsvorkehrungen, View Data und Playback).
+Das Handbuch beschreibt Live-Daten-Aufzeichnung und spätere Wiedergabe.
+Es warnt vor gleichzeitiger Bedienung und Fahren. Die Exportmöglichkeit
+in einem von JoDiag unterstützten Format hängt vom installierten Stand ab.
+
+- Nur wenn Fahrzeug und Tester laut Unterlagen für diese Messung geeignet
+  sind und der Clio betriebssicher ist: vorhandenen iCarsoft allein verwenden.
+  Anschließen und konfigurieren bei ausgeschalteter Zündung bzw. nach Anleitung;
+  kein zweiter Diagnoseadapter gleichzeitig. Tester und VCI sicher befestigen.
+- Generische OBD-Live-Daten wählen: Drehzahl, Geschwindigkeit, Last,
+  Saugrohrdruck, Drosselklappe, Kühlmitteltemperatur, soweit verfügbar.
+  Aufzeichnung im Stand starten, normale kurze Fahrt ohne erzwungene
+  Lastmanöver, Aufzeichnung erst im Stand beenden. Fahrer bedient nichts
+  während der Fahrt; Begleitperson empfohlen, keine Fernbedienung.
+  Bei Warnleuchten oder Fehlverhalten Fahrt sicher beenden.
+- Benutzerdaten/Wiedergabe und vollständigen verfügbaren Messdatenexport
+  prüfen. CSV oder den vollständigen unterstützten datastream-Ordner
+  privat auf musik1 kopieren; Originaldateien behalten. Ein reines
+  Video/PDF ist noch kein maschinenlesbarer Messdatenexport.
+- Vorhandene iCarsoft-Importfunktion in JoDiag zeigt jetzt zusätzlich
+  numerische Abdeckung, fehlende Werte, Min/Max, tatsächliche exportierte
+  Zeitabstände und doppelte Zeitstempel. Frame-Zeiten belegen nicht die
+  ECU-Aktualisierungsrate. Keine automatische Fahrzeug- oder PID-Zuordnung.
+  Optionaler, explizit gewählter km/h-Kanal kann Null-/Positivwerte zählen.
+  Kein Nachweis einer kontinuierlichen Fahrt oder des JoDiag-Fahrbetriebs.
+
+Für die eigene KWP-Fahrmessung bleibt die separate unabhängige Prüfung
+offen. Ein dafür geeigneter K-Line-Messaufbau muss zunächst tatsächlich
+verfügbar sein. Kein CAN-Silent-Nachweis als Ersatz für KWP, kein
+ungeprüftes direktes Anschließen eines TTL-Eingangs an die 12-V-K-Line.
+Die zusätzlichen Softwaretests simulieren Verbindungsverlust und Timeout;
+keine reale Fehlerprovokation am Fahrzeug. Keine Fahrfreigabe daraus.

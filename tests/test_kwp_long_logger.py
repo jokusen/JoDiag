@@ -96,6 +96,31 @@ class LongTests(unittest.TestCase):
         self.assertEqual(report["target"],"6E")
         self.assertGreater(len(series),0)
 
+    def test_disconnect_and_unconfirmed_close(self):
+        self.replies["010C"]=None
+        self.replies["ATPC"]=None
+        r=self.capture(profile="dynamik")
+        self.assertEqual(r["status"],"session_close_unconfirmed")
+        self.assertFalse(r["close_confirmed"])
+        self.assertTrue(self.a.closed)
+        self.assertEqual(self.a.commands[-2:],["010C","ATPC"])
+        self.assertEqual(self.a.commands.count("010C"),1)
+
+    def test_timeout_does_not_retry_vehicle_request(self):
+        from unittest.mock import patch
+        original=l.elm_probe._exchange
+        def delayed(t,cmd,**kw):
+            if cmd=="010C":
+                t.commands.append(cmd)
+                raise TimeoutError("simulated missing prompt")
+            return original(t,cmd,**kw)
+        with patch.object(l.elm_probe,"_exchange",side_effect=delayed):
+            r=self.capture(profile="dynamik")
+        self.assertEqual(r["status"],"communication_stop")
+        self.assertEqual(self.a.commands[-2:],["010C","ATPC"])
+        self.assertTrue(self.a.closed)
+
+
 class AdaptiveScheduleTests(unittest.TestCase):
     def simulate(self, adaptive, service_times, duration=60):
         # Synthetic clock; no adapter or vehicle. Fixed comparator mirrors v1.

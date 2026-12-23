@@ -1085,6 +1085,8 @@ class App:
             else:r=icarsoft_import.table(q)
             self.obd_data=None;self.obd_source=None
             self.series=icarsoft_import.series(r) if "frames" in r else []
+            if "frames" in r:
+                r["reference_summary"]=icarsoft_import.reference_summary(r)
             return r
         self.safe(run)
     def icarsoft_history_open(self):
