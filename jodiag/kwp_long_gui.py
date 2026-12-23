@@ -40,6 +40,7 @@ class KwpLongDialog:
         ttk.Radiobutton(row,text="Demo (offline)",variable=self.mode,value="demo",command=self.profile_changed).pack(side="left")
         ttk.Radiobutton(row,text="Standmessung",variable=self.mode,value="record",command=self.profile_changed).pack(side="left",padx=12)
         ttk.Radiobutton(row,text="Bewegungstest (Testgelände)",variable=self.mode,value="trial",command=self.select_trial).pack(side="left")
+        ttk.Radiobutton(f,text="Dauertest (Stand, bis 60 min)",variable=self.mode,value="endurance",command=self.select_endurance).pack(anchor="w",pady=(4,0))
         row=ttk.Frame(f);row.pack(fill="x",pady=8)
         ttk.Label(row,text="Port").pack(side="left")
         self.ports=ttk.Combobox(row,textvariable=self.port,state="readonly",width=10);self.ports.pack(side="left",padx=5)
@@ -82,6 +83,15 @@ class KwpLongDialog:
         self.confirm.set(False)
         self.profile_changed()
 
+    def select_endurance(self):
+        if self.worker is not None:return
+        self.target.set("7A")
+        self.seconds.set("1200")
+        self.profile.set(logger.PROFILE_LABELS[logger.PREP_PROFILE])
+        self.segmented.set(True)
+        self.confirm.set(False)
+        self.profile_changed()
+
     def profile_key(self):
         return next(k for k,v in logger.PROFILE_LABELS.items() if v==self.profile.get())
 
@@ -90,7 +100,9 @@ class KwpLongDialog:
         custom=self.custom_pids if key=="custom" else None
         periods=logger.profile_periods(key,custom)
         self.custom_button.configure(state="normal" if key=="custom" else "disabled")
-        if self.mode.get()=="trial":
+        if self.mode.get()=="endurance":
+            self.profile_hint.set("Dauertest im Stand: 1–3600 s, ECU 7A, segmentierte Speicherung, Spannungsprüfung etwa alle 10 s.")
+        elif self.mode.get()=="trial":
             self.profile_hint.set("Testgelände: ECU 7A, 60 s / 80 Abfragen maximal, Start im Stand. Schrittgeschwindigkeit, Beifahrer bedient. Keine öffentliche Straße.")
         elif key==logger.PREP_PROFILE:
             self.profile_hint.set("Nur Stand / ECU 7A / maximal 60 s und 80 Abfragen. Adapterspannung etwa alle 10 s prüfen.")
@@ -150,15 +162,26 @@ class KwpLongDialog:
         try:
             mode=self.mode.get();seconds=int(self.seconds.get());target=self.target.get()
             port=self.port.get();confirmed=self.confirm.get();segmented=self.segmented.get()
-            if target not in logger.TARGETS or not 1<=seconds<=logger.MAX_SECONDS:
-                raise ValueError("ECU wählen, Dauer 1–300 s")
-            if mode in ("record","trial") and (not port or not confirmed):
+            endurance=mode=="endurance"
+            maximum=logger.ENDURANCE_SECONDS if endurance else logger.MAX_SECONDS
+            if target not in logger.TARGETS or not 1<=seconds<=maximum:
+                raise ValueError(f"ECU wählen, Dauer 1–{maximum} s")
+            if mode in ("record","trial","endurance") and (not port or not confirmed):
                 raise ValueError("Port und Standbedingungen bestätigen")
             profile=self.profile_key();custom=self.custom_pids if profile=="custom" else None
             logger.profile_periods(profile,custom)
-            if profile==logger.PREP_PROFILE and (target!="7A" or seconds>logger.PREP_SECONDS):
-                raise ValueError("Fahrtest-Vorbereitung: nur ECU 7A, maximal 60 s im Stand")
+            if profile==logger.PREP_PROFILE and (target!="7A" or seconds>(logger.ENDURANCE_SECONDS if endurance else logger.PREP_SECONDS)):
+                raise ValueError("Vorbereitungsprofil: ECU 7A und zulässige Dauer erforderlich")
             trial=mode=="trial"
+            if endurance:
+                if target!="7A" or profile!=logger.PREP_PROFILE or not segmented:
+                    raise ValueError("Dauertest: ECU 7A, Vorbereitungsprofil und segmentierte Speicherung erforderlich")
+                if not messagebox.askyesno("Dauertest im Stand",
+                    "Nur im Stand, Fahrzeug gegen Wegrollen sichern, sichere Stromversorgung und Aufsicht. "
+                    "Motor nur im Freien laufen lassen, nicht unbeaufsichtigt. "
+                    "Laptop darf nicht in Standby wechseln. Bei Auffälligkeiten Stopp drücken. "
+                    "Keine Fahrt. Jetzt starten?",parent=self.window):
+                    return
             if trial:
                 if profile!=logger.PREP_PROFILE or target!="7A" or segmented:
                     raise ValueError("Bewegungstest: festes Vorbereitungsprofil, ECU 7A, bisheriges Dateiformat")
@@ -187,7 +210,7 @@ class KwpLongDialog:
                 else:logger.capture(port,target,path,seconds=seconds,confirmed=confirmed,
                                     cancelled=self.stop.is_set,notify=lambda n:self.messages.put(("progress",n)),
                                     profile=profile,custom=custom,segmented=segmented,
-                                    motion_trial=trial,trial_confirmed=trial,ready=lambda:self.messages.put(("trial_ready",None)))
+                                    motion_trial=trial,trial_confirmed=trial,ready=lambda:self.messages.put(("trial_ready",None)),endurance=endurance)
                 self.messages.put(("done",logger.analyze(path)))
             except Exception as exc:self.messages.put(("error",str(exc)))
         self.worker=threading.Thread(target=run);self.worker.start()
@@ -195,8 +218,8 @@ class KwpLongDialog:
     def start_batch(self):
         if self.worker is not None:return
         mode=self.mode.get()
-        if mode=="trial":
-            messagebox.showerror("Profiltest","Im Bewegungstest nur den normalen Startknopf verwenden.",parent=self.window)
+        if mode in ("trial","endurance"):
+            messagebox.showerror("Profiltest","Für diesen Test nur den normalen Startknopf verwenden.",parent=self.window)
             return
         port=self.port.get()
         if self.target.get()!="7A":
@@ -259,6 +282,8 @@ class KwpLongDialog:
                f"Deaktivierte Kanäle: {r.get('disabled',{})}",str(self.path),""]
         if report.get("test_scope")==logger.TRIAL_SCOPE:
             lines += ["Experimenteller Bewegungstest (Testgelände)",f"Bewegung beobachtet: {r.get('movement_observed')}", "Keine öffentliche Fahrfreigabe."]
+        if report.get("test_scope")==logger.ENDURANCE_SCOPE:
+            lines += ["Dauertest im Stand",f"Messdauer: {r.get('measurement_window_s',0):.1f} s"]
         if "measurement_segments" in r:
             lines.append(f"Geprüfte Messdateisegmente: {len(r['measurement_segments'])}")
         if report.get("profile")==logger.PREP_PROFILE:

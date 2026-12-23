@@ -517,3 +517,32 @@ einen realen Transport angeschlossen. Simulationen sind vom tatsächlichen
 Messdatenabgleich ausgeschlossen. Für spätere mehrstündige reale
 Aufzeichnungen sind auch Archiv-/Transfergrenzen getrennt zu prüfen;
 der heutige Test ist kein Nachweis des Transfers eines Langzeitarchivs.
+
+## Realer Dauertest im Stand
+
+Der CSV-Export des iCarsoft bestätigt zwei Aufzeichnungen mit je 800
+Rahmen, 64 Feldern, 895 Sekunden zwischen erstem und letztem Rahmen,
+703 Rahmenabständen von 1 s und 96 von 2 s. Alle 102400 Felder stimmen
+mit dem PDF überein. Das ist die Referenz, nicht eine gemessene
+ECU-Abfragerate. Weitere iCarsoft-Fahrten sind momentan nicht nötig.
+
+Separater lokal bestätigter GUI-Modus Dauertest (Stand, bis 60 min).
+Voreinstellung 1200 s (20 min), einstellbar bis 3600 s. Maximal 6000
+Fahrzeuganfragen, Segmente zu 600 Zeilen, das bereits standgetestete
+Standardprofil 7A, unveränderte Spannungsüberwachung und Mindestpause.
+Bei gemessener Bewegung, Kommunikationsfehler oder Spannung außerhalb
+des akzeptierten Bereichs wird die Sitzung beendet, ATPC versucht.
+Keine automatische Wiederverbindung. Der Nutzer startet und stoppt
+lokal. Fahrzeug sichern, Stromversorgung/Aufsicht sicherstellen,
+Motor nur im Freien laufen lassen. Kein unbeaufsichtigter Motorbetrieb.
+Die Softwaregrenzen der bisherigen Bewegungserprobung bleiben
+unverändert. Kein längerer Straßenbetrieb nachgewiesen oder freigegeben.
+stationary_endurance_v1 kennzeichnet diesen separaten Umfang; echte
+Ergebnisse werden vom bestehenden Archivpfad akzeptiert, Simulationen
+bleiben ausgeschlossen. Die erste reale längere Sitzung und der
+tatsächliche Transfer stehen noch aus.
+
+515 Softwaretests auf musik1 bestanden, einschließlich einer virtuellen
+Stunde im neuen Standumfang, Abbruch bei Bewegung/Spannungsabfall und
+Ablehnung ungültiger Kombinationen. Keine zusätzliche reale
+Fahrzeugverbindung aus der Entwicklung.
