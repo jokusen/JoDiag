@@ -101,3 +101,45 @@ ELM-/KWP-Emulator- oder pySerial-Treibertest. Auf Windows POSIX-Tests
 überspringen. Keine zusätzliche Abhängigkeit.
 Die exakte ECU-Softwaredefinition bleibt weiterhin unbestätigt;
 keine neue OEM-Anfrage oder ungeprüfte Datenbank beschafft.
+
+## 5NR-Blockanalyse und Identitätsabgleich
+
+Erneute Recherche anhand der bereits aufgezeichneten STD_A-Kennung:
+Renault Technical Note NT 3544A, Ausgabe 2 Mai 2002, Dokumentnummer
+77 11 306 441 (https://de.scribd.com/document/1074846354/5NR),
+und MR346 Clio II, Abschnitt 17, 5NR Vdiag 04
+(https://www.manualshelf.com/manual/renault/renault-clio-2-workshop/repair-manual-french/page-206.html)
+sind passende Familienreferenzen, aber keine Bestätigung der exakten
+Softwareversion oder der Datenblock-Bytebelegung. Keine Kopie der
+urheberrechtlich geschützten Handbücher oder ECU-Datenbank im Repo.
+PyRen bestätigt X65-Unterstützung
+(https://gitlab.com/py_ren/pyren), aber benötigt die jeweilige Datenbank.
+Die öffentliche Suche ergab keinen verifizierten Treffer für die exakte
+lokal gemessene Revision.
+
+Der erneute Vergleich der vorhandenen lokalen DDT-Definition mit der
+gespeicherten Kennung zeigt zwei AutoIdent-Einträge mit identischer
+Diagnoseversion, Supplier und Soft, jedoch abweichendem Version-Feld.
+Drei weitere Einträge unterscheiden sich in Soft und Version.
+Keine exakte Übereinstimmung. 11 dekodierbare Antwortdefinitionen,
+10 mit mehreren Feldern; Feldanzahlen 37,33,31,26,26,21,20,20,19,5,1.
+Das sind Feldvorkommen, nicht unabhängige physische Sensoren.
+Keine Änderung der Identitätsanforderungen.
+
+ddt_block_review verbindet den bestehenden STD_A-Decoder,
+Adress-/Projektabgleich, DDT-Katalog, Terminologie und KWP-Rahmenprüfung
+zur lokalen Offline-Analyse. Prüft die vier AutoIdent-Felder und
+meldet die Abweichungen statt Versionsgleichheit zu unterstellen.
+Sortiert Blöcke nach Anzahl unterstützter Felder und zählt numerische,
+Enum- und übersetzte Felder. Bei explizit gepaarten OEM-Aufzeichnungen
+werden Quelladresse, KWP-Länge, Prüfsumme, Dienst/Antwortpräfix und
+Definition geprüft. Negative Antworten enthalten keine erfundenen
+Werte. Interpretation als recorded verlangt genau einen exakten lokalen
+AutoIdent-Kandidaten; auch dies verifiziert nicht die Zuordnung einer
+externen Aufzeichnung zum Fahrzeug. Simulationen sind getrennt und
+dürfen keine Live-Freigabe erzeugen. Keine neue Fahrzeugkommunikation.
+CLI: python3 -m jodiag.ddt_block_review --help
+
+Fünf neue synthetische Tests; insgesamt 499/499 Linux-Tests bestanden.
+Nächster Schritt: tatsächliche lokale Kandidatendefinition mit dem
+neuen Werkzeug auswerten. Kein echter OEM-Messblock aufgezeichnet.
