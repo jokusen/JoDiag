@@ -119,7 +119,7 @@ class Planner:
         return self.state
 
 
-class StudySchedule(l.CapacitySchedule):
+class StudySchedule(study.OfflineSchedule):
     def reweight(self,profile,periods=None):
         periods=study.PROFILES[profile] if periods is None else periods
         if set(periods)!=set(self.active):raise ValueError("Channel set changed")
