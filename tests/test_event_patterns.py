@@ -1,5 +1,7 @@
 import copy
+import math
 import unittest
+from unittest.mock import patch
 from jodiag import adaptive_study as a,event_study as e,event_patterns as p
 
 
@@ -30,6 +32,32 @@ class EventPatternTests(unittest.TestCase):
         self.assertEqual(q["cross_trace_patterns"],0)
         self.assertEqual(q["observations"],5)
         self.assertTrue(any(x["status"]=="repeated_within_trace" for x in q["patterns"]))
+
+    def test_offline_capacity_independent_of_builtin_float_sum(self):
+        # The pressure-event periods expose the difference between sequential
+        # and compensated summation (e.g. Python 3.11 versus newer Python).
+        def sequential(values):
+            total=0.
+            for value in values:
+                total+=value
+            return total
+        periods=e.PERIODS["pressure_change"]
+        self.assertNotEqual(sequential(1/x for x in periods.values()),
+                            math.fsum(1/x for x in periods.values()))
+        traces=[e.synthetic_trace(900),e.synthetic_trace(1080)]
+        with patch.object(a.l,"sum",sequential,create=True):
+            legacy=p.study(traces,"variable_latency")
+        with patch.object(a.l,"sum",math.fsum,create=True):
+            compensated=p.study(traces,"variable_latency")
+        self.assertEqual(legacy,compensated)
+        # Reweighting, baseline and measured replay share the same offline
+        # capacity calculation; the hardware logger is not changed.
+        schedule=a.StudySchedule(a.study.PROFILES["baseline"],0.)
+        schedule.observe(a.SPEED,1.,1.)
+        schedule.reweight("event_pressure_change",periods)
+        expected=max(1.,schedule.service_s*math.fsum(1/x for x in periods.values())/a.l.UTILIZATION)
+        self.assertEqual(schedule.scale,expected)
+        self.assertEqual(schedule.last,{a.SPEED:1.})
 
     def test_numeric_representation_and_metadata(self):
         first=e.synthetic_trace(60)
