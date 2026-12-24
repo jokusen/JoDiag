@@ -46,3 +46,41 @@ historical originals.
    Review that result before deciding the next hardware test.
 
 The original short movement scope and all live profiles are unchanged.
+
+## After the first successful endurance run
+
+The first 20-minute real stationary run completed on 24 December 2026:
+1224 successful requests including discovery, 115 accepted voltage
+observations, three verified measurement segments, confirmed closure.
+Laptop and central source keys matched; the existing sync receipt
+confirmed all six archive files. The stationary test is accepted for
+the observed setup, not as moving or public-road qualification.
+
+The measured offline comparison can be reproduced with:
+    python3 -m jodiag.measured_schedule <private-endurance-session>
+
+The model uses per-channel observed median and 95th-percentile reply
+times, measured voltage query times, and the 10th-percentile/median
+response-to-next-command gaps as timing proxies. Those gaps also
+include waiting, not an isolated measurement of storage cost.
+For this run, median PID response 219 ms, empirical p95 234 ms,
+minimum observed command gap 515 ms. No shortening of the existing
+500-ms live minimum pause. Four profiles were compared under two
+timing assumptions. The balanced candidate improves speed/RPM
+sampling slightly at the expense of other measurements. Baseline
+remains the live profile for the first movement evaluation, to avoid
+changing two variables in one practical test. No live code changes.
+Historical adaptive/event replay still has a separate unresolved
+Windows/Linux numerical reproducibility difference.
+
+The next hardware candidate is the existing experimental 60-second
+movement test, ONLY on a permitted closed nonpublic site, after the
+adapter/vehicle suitability has been established. The manufacturer
+support inquiry remains unresolved; a successful stand recording is
+not proof of suitability while moving. No public-road authorization
+is inferred. No additional stand endurance run is required solely
+to repeat this result. The driver must not operate or view the laptop;
+a passenger handles the secured equipment. The software's sampled
+speed cutoff is not a physical speed limiter. Do not start if any
+precondition is not met. On unexpected behavior stop safely and
+preserve the recording, without automatic retry.
