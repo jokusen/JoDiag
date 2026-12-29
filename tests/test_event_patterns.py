@@ -52,12 +52,16 @@ class EventPatternTests(unittest.TestCase):
         self.assertEqual(legacy,compensated)
         # Reweighting, baseline and measured replay share the same offline
         # capacity calculation; the hardware logger is not changed.
-        schedule=a.StudySchedule(a.study.PROFILES["baseline"],0.)
-        schedule.observe(a.SPEED,1.,1.)
-        schedule.reweight("event_pressure_change",periods)
-        expected=max(1.,schedule.service_s*math.fsum(1/x for x in periods.values())/a.l.UTILIZATION)
-        self.assertEqual(schedule.scale,expected)
-        self.assertEqual(schedule.last,{a.SPEED:1.})
+        with patch.object(a.l,"sum",sequential,create=True):
+            schedule=a.StudySchedule(a.study.PROFILES["baseline"],0.)
+            schedule.observe(a.SPEED,1.,1.)
+            schedule.reweight("event_pressure_change",periods)
+            expected=max(1.,schedule.service_s*math.fsum(1/x for x in periods.values())/a.l.UTILIZATION)
+            self.assertEqual(schedule.scale,expected)
+            self.assertEqual(schedule.last,{a.SPEED:1.})
+            # The live capacity implementation retains its original behavior.
+            live=a.l.CapacitySchedule(periods,0.)
+            self.assertNotEqual(live.scale,max(1.,live.service_s*math.fsum(1/x for x in periods.values())/a.l.UTILIZATION))
 
     def test_numeric_representation_and_metadata(self):
         first=e.synthetic_trace(60)

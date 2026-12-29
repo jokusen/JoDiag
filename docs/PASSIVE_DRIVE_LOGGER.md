@@ -1,6 +1,6 @@
 # JoDiag – passiver Fahrtlogger (V0.1)
 
-Development on musik1, mobile recording on the Windows laptop. No proprietary
+Development on a local workstation; mobile recording on a separately configured laptop. No proprietary
 databases or private vehicle recordings are committed. The initial candidate
 uses the existing serial/ELM transport and the existing candump import format.
 It does not send Mode 01, UDS, KWP, ECU identification or scan requests.
@@ -61,7 +61,7 @@ There is no assertion of complete vehicle traffic or verified Renault signals.
 For later hardware, use a dedicated hardware-silent CAN interface with
 hardware timestamps where available. Active ECU measurement reads remain
 separate stationary workflows. All files remain private until deliberately
-transferred to musik1 for analysis; no automatic upload yet.
+transferred to an authorized local analysis host; no automatic upload by this logger.
 
 References:
 - ELM327L datasheet, CSM and MA commands:

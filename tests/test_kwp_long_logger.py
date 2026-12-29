@@ -106,6 +106,61 @@ class LongTests(unittest.TestCase):
         self.assertEqual(self.a.commands[-2:],["010C","ATPC"])
         self.assertEqual(self.a.commands.count("010C"),1)
 
+    def test_interrupting_vehicle_request_preserves_cancelled_recording(self):
+        from unittest.mock import patch
+        original=l.elm_probe._exchange
+        def interrupted(t,cmd,**kw):
+            if cmd=="010C":
+                t.commands.append(cmd)
+                raise KeyboardInterrupt
+            return original(t,cmd,**kw)
+        with patch.object(l.elm_probe,"_exchange",side_effect=interrupted):
+            r=self.capture(profile="dynamik",segmented=True)
+        self.assertEqual(r["status"],"cancelled")
+        self.assertEqual(self.a.commands[-2:],["010C","ATPC"])
+        self.assertTrue(self.a.closed)
+        rows,_=l.read_measurements(self.p)
+        self.assertEqual(r["requests"],len(rows))
+        self.assertEqual(rows[-1]["command"],"010C")
+        self.assertEqual(rows[-1]["status"],"error")
+        self.assertEqual(rows[-1]["error"],"KeyboardInterrupt")
+        report,_=l.analyze(self.p)
+        self.assertEqual(report["requests"],r["requests"])
+
+    def test_interrupting_discovery_keeps_single_file_replayable(self):
+        from unittest.mock import patch
+        original=l.elm_probe._exchange
+        def interrupted(t,cmd,**kw):
+            if cmd=="0100":
+                t.commands.append(cmd)
+                raise KeyboardInterrupt
+            return original(t,cmd,**kw)
+        with patch.object(l.elm_probe,"_exchange",side_effect=interrupted):
+            r=self.capture()
+        self.assertEqual(r["status"],"cancelled")
+        self.assertEqual(r["requests"],1)
+        rows=kwp_live.replay(self.p/"measurements.jsonl")
+        self.assertEqual(len(rows),1)
+        self.assertEqual(rows[0]["error"],"KeyboardInterrupt")
+        self.assertEqual(self.a.commands[-2:],["0100","ATPC"])
+        l.analyze(self.p)
+
+    def test_interrupting_close_never_claims_confirmed_close(self):
+        from unittest.mock import patch
+        original=l.elm_probe._exchange
+        def interrupted(t,cmd,**kw):
+            if cmd=="ATPC":
+                t.commands.append(cmd)
+                raise KeyboardInterrupt
+            return original(t,cmd,**kw)
+        with patch.object(l.elm_probe,"_exchange",side_effect=interrupted):
+            r=self.capture()
+        self.assertEqual(r["status"],"session_close_unconfirmed")
+        self.assertFalse(r["close_confirmed"])
+        self.assertTrue(self.a.closed)
+        self.assertEqual(self.a.commands.count("ATPC"),1)
+        l.analyze(self.p)
+
     def test_timeout_does_not_retry_vehicle_request(self):
         from unittest.mock import patch
         original=l.elm_probe._exchange
@@ -310,6 +365,27 @@ class PreparationTests(unittest.TestCase):
         report,_=l.analyze(self.p)
         self.assertEqual(report["profile"],l.PREP_PROFILE)
         self.assertTrue(report["result"]["close_confirmed"])
+
+    def test_interrupting_periodic_voltage_check_preserves_cancelled_recording(self):
+        from unittest.mock import patch
+        original=l.elm_probe._exchange
+        def interrupted(t,cmd,**kw):
+            if cmd=="ATRV" and "ATRV" in t.commands:
+                t.commands.append(cmd)
+                raise KeyboardInterrupt
+            return original(t,cmd,**kw)
+        with patch.object(l.elm_probe,"_exchange",side_effect=interrupted):
+            r=self.capture(segmented=True)
+        self.assertEqual(r["status"],"cancelled")
+        self.assertEqual(r["voltage_checks"],1)
+        self.assertIsNone(r["last_adapter_voltage_v"])
+        self.assertEqual(self.a.commands[-2:],["ATRV","ATPC"])
+        checks=[json.loads(line) for line in (self.p/"events.jsonl").read_text().splitlines()]
+        observed=[e for e in checks if e["event"]=="voltage_check"]
+        self.assertEqual(len(observed),1)
+        self.assertFalse(observed[0]["accepted"])
+        self.assertEqual(observed[0]["error"],"KeyboardInterrupt")
+        l.analyze(self.p)
 
     def test_voltage_drop_ends_capture(self):
         r=self.capture("10.9V")
