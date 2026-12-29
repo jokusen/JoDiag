@@ -6,6 +6,7 @@ Service times are explicit assumptions; output is not ECU refresh-rate evidence.
 """
 import argparse
 import json
+import math
 import statistics
 from . import kwp_long_logger as l
 
@@ -17,11 +18,23 @@ PROFILES={
 SCENARIOS=("nominal","variable_latency")
 
 
+class OfflineSchedule(l.CapacitySchedule):
+    """Stable floating-point demand for offline comparisons on Python 3.11+.
+
+    Python's built-in float sum changed in 3.12. A one-ULP difference in
+    capacity can change virtual deadlines and later event-window boundaries.
+    Keep the real recording scheduler and its policy unchanged.
+    """
+    def _budget(self):
+        demand=math.fsum(1/p for p in self.active.values())
+        self.scale=max(1.,self.service_s*demand/l.UTILIZATION)
+
+
 def model(profile,scenario,seconds=900):
     if profile not in PROFILES or scenario not in SCENARIOS or type(seconds) is not int or not 60<=seconds<=14400:
         raise ValueError("Choose known offline profile, scenario and 60–14400 seconds")
     requested=PROFILES[profile]
-    schedule=l.CapacitySchedule(requested,0.)
+    schedule=OfflineSchedule(requested,0.)
     now=0.;next_allowed=l.PREP_PAUSE;next_voltage=l.PREP_VOLTAGE_INTERVAL
     times={k:[] for k in requested}
     requests=0;voltage_checks=0;previous_end=0.;min_pause=None

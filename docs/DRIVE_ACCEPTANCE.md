@@ -63,8 +63,9 @@ times, measured voltage query times, and the 10th-percentile/median
 response-to-next-command gaps as timing proxies. Those gaps also include
 waiting, not an isolated measurement of storage cost. Compare different
 profiles offline; do not shorten the existing 500-ms live minimum pause.
-Historical adaptive/event replay has a separate unresolved Windows/Linux
-numerical reproducibility difference.
+Offline adaptive/event replay now shares compensated capacity summation
+across Python versions; this corrects the isolated rounding difference.
+Historical private Windows/Linux recordings have not been compared again.
 
 The next hardware candidate is the existing experimental 60-second
 movement test, ONLY on a permitted closed nonpublic site, after the

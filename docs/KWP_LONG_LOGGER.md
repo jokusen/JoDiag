@@ -181,8 +181,11 @@ Fehlercodes. Fehlende Werte unterbrechen Vergleiche. Ereignisfenster
 werden nach zeitlichen Zusammenhängen und sichtbarem Kontext ausgewertet;
 kein kausaler Nachweis, kein Bauteilurteil. Unterschiedliche Quellen
 sind nicht automatisch unabhängige Fahrten. Modelle ändern keine
-Live-Profile. Der Windows-/Linux-Vergleich dieser Offline-Modelle ist
-ein eigener noch offener Reproduzierbarkeitsprüfpunkt.
+Live-Profile. Die Offline-Modelle verwenden eine gemeinsame kompensierte
+Kapazitätssummierung, damit Unterschiede der eingebauten Float-Summe
+zwischen Python-Versionen nicht zu abweichenden virtuellen Fristen
+führen. Die Live-Planung bleibt unverändert. Die historischen privaten
+Wiedergaben wurden damit nicht erneut abgeglichen.
 
 Der gemessene Planungsvergleich nutzt Zeitstempel einer expliziten
 privaten abgeschlossenen Standaufnahme. Antwortzeiten und Abstände

@@ -53,11 +53,8 @@ def timing(rows,events):
             "minimum_observed_gap_s":min(gaps)}
 
 
-class OfflineSchedule(l.CapacitySchedule):
-    """Stable offline budget sum; leave the live scheduler unchanged."""
-    def _budget(self):
-        demand=math.fsum(1/p for p in self.active.values())
-        self.scale=max(1.,self.service_s*demand/l.UTILIZATION)
+class OfflineSchedule(s.OfflineSchedule):
+    """Reuse stable offline demand; keep measured-model deadline rounding."""
 
     def due(self,cmd):
         return round(super().due(cmd),6)
