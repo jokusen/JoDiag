@@ -11,8 +11,10 @@ def open_serial(port, baud):
     if not isinstance(port, str) or not port.strip() or baud not in BAUDS:
         raise ValueError("Explicit port and supported baud required")
     import serial
+    import os
+    options={"exclusive":True} if os.name=="posix" else {}
     return serial.Serial(port, baud, timeout=.1, write_timeout=1,
-                         rtscts=False, dsrdtr=False)
+                         rtscts=False, dsrdtr=False, **options)
 
 def adapter_check(port, baud, *, factory=open_serial):
     with factory(port, baud) as transport:

@@ -36,3 +36,28 @@ class ImportTests(unittest.TestCase):
             p.with_name("dtc_info.dat").write_text('{"recordTotal":1}')
             self.assertTrue(i.table(p)["count_matches"])
             with self.assertRaises(ValueError):i.array(b"not base64")
+
+    def test_reference_summary_does_not_infer_motion(self):
+        with tempfile.TemporaryDirectory() as d:
+            p=Path(d)/"reference.csv"
+            p.write_text("Time,Speed,RPM\nsec,km/h,rpm\n00:00,0,800\n00:01,15,1200\n00:01,16,1300\n00:04,,\n00:06,0,790\n")
+            r=i.csv_record(p)
+            a=i.reference_summary(r)
+            self.assertIsNone(a["speed_observations"])
+            self.assertEqual(a["duration_between_frames_s"],6)
+            self.assertEqual(a["repeated_frame_timestamps"],1)
+            self.assertEqual(a["channels"][0]["numeric_samples"],4)
+            self.assertEqual(a["channels"][0]["missing_or_non_numeric"],1)
+            self.assertEqual(a["channels"][0]["max_frame_gap_s"],5)
+            b=i.reference_summary(r,speed_id=1)
+            self.assertEqual(b["speed_observations"]["positive_samples"],2)
+            self.assertEqual(b["speed_observations"]["unknown_frames"],1)
+            self.assertFalse(b["road_qualified"])
+            with self.assertRaises(ValueError):i.reference_summary(r,speed_id=2)
+
+    def test_reference_summary_rejects_bad_time(self):
+        with tempfile.TemporaryDirectory() as d:
+            p=Path(d)/"reference.csv";p.write_text("Time,Speed\nsec,km/h\n00:00,0\n00:01,5\n")
+            r=i.csv_record(p)
+            r["frames"][1]["time_s"]=-1
+            with self.assertRaises(ValueError):i.reference_summary(r)
