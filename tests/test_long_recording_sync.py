@@ -37,6 +37,51 @@ class LongSyncTests(unittest.TestCase):
         self.assertEqual(sender.call_count,1)
         self.assertEqual(bad.read_bytes(),b"bad zip")
         self.assertFalse((self.root/"sync-receipts"/(s.source_key(p)+".json")).exists())
+    def test_eight_persistent_package_errors_do_not_starve_later_recordings(self):
+        failed=[self.fixture(i) for i in range(1,9)]
+        valid=self.fixture(9)
+        bad_paths=[self.root/"sync-outbox"/(s.source_key(p)+".zip") for p in failed]
+        for p in bad_paths:p.write_bytes(b"bad zip")
+        with patch.object(s,"send",return_value={"files":len(a._members(valid))}) as sender:
+            first=s.tick(self.root,{})
+            self.assertEqual(first["local_package_errors"],s.MAX_PER_TICK)
+            self.assertEqual(first["sent"],0)
+            second=s.tick(self.root,{})
+            self.assertEqual(second["sent"],1)
+            self.assertLessEqual(second["sent"]+second["local_package_errors"],s.MAX_PER_TICK)
+            sender.assert_called_once()
+        self.assertTrue(all(p.read_bytes()==b"bad zip" for p in bad_paths))
+        self.assertTrue((self.root/"sync-receipts"/(s.source_key(valid)+".json")).is_file())
+
+    def test_cursor_does_not_skip_unconfirmed_transfer(self):
+        failed,valid=self.fixture(1),self.fixture(2)
+        bad=self.root/"sync-outbox"/(s.source_key(failed)+".zip")
+        bad.write_bytes(b"bad zip")
+        with patch.object(s,"send",side_effect=OSError("offline")):
+            first=s.tick(self.root,{})
+        self.assertTrue(first["transfer_stopped"])
+        self.assertEqual(first["local_package_errors"],1)
+        marker=self.root/"sync-receipts"/(s.source_key(valid)+".json")
+        self.assertFalse(marker.exists())
+        cursor=self.root/"sync-outbox"/".tick-cursor.json"
+        self.assertEqual(json.loads(cursor.read_text())["after"],failed.name)
+        bundle=self.root/"sync-outbox"/(s.source_key(valid)+".zip")
+        before=bundle.read_bytes()
+        with patch.object(s,"send",return_value={"files":len(a._members(valid))}) as sender:
+            self.assertEqual(s.tick(self.root,{})["sent"],1)
+            sender.assert_called_once_with(bundle,{})
+        self.assertTrue(marker.is_file())
+        self.assertEqual(bundle.read_bytes(),before)
+        self.assertEqual(bad.read_bytes(),b"bad zip")
+
+    def test_invalid_cursor_never_confirms_or_excludes_source(self):
+        valid=self.fixture(1)
+        cursor=self.root/"sync-outbox"/".tick-cursor.json"
+        cursor.write_text('{"schema":"jodiag.sync_cursor.v1","after":"../bad"}')
+        with patch.object(s,"send",return_value={"files":len(a._members(valid))}) as sender:
+            self.assertEqual(s.tick(self.root,{})["sent"],1)
+            sender.assert_called_once()
+
     def test_wrong_cached_source(self):
         p,q=self.fixture(1),self.fixture(2)
         bad=self.root/"sync-outbox"/(s.source_key(p)+".zip")

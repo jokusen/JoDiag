@@ -128,12 +128,22 @@ unvollständige Zeilen in einer temporären Kopie ausgelassen werden.
 Fehlende mittlere Segmente, ungültige vollständige Zeilen und geänderte
 Quellen werden abgewiesen. Keine rekonstruierte Finalquittung, kein
 behaupteter Abschluss und kein automatischer Transfer solcher Präfixe.
+Bei unterbrochener Fahrzeugabfrage (Ctrl+C) zeichnet der Logger eine
+Fehlerzeile für den begonnenen Versuch auf; ein unterbrochener
+Spannungscheck bleibt ausdrücklich unbestätigt. Eine unterbrochene
+Abschlussabfrage gilt nicht als bestätigter Sitzungsabschluss.
 
 Der optionale LAN-Abgleich `recording_sync` verwendet ausschließlich eine
 bereits separat eingerichtete, beschränkte SSH-Importfunktion, explizite
 lokale Konfiguration sowie Archiv- und Empfangsprüfung. Keine beliebige
 Remote-Shell oder freie Pfade aus Archiven. Nur geeignete abgeschlossene
 Aufnahmen, begrenzte Transfers; ein ungeklärter Empfang ist kein Erfolg.
+Lokale Paketfehler belasten weiterhin das begrenzte Durchlauflimit;
+eine kleine private Cursor-Datei im vorhandenen Outbox-Verzeichnis
+setzt die Reihenfolge im nächsten Durchlauf fort, damit spätere gültige
+Aufnahmen nicht dauerhaft blockiert sind. Der Cursor ist kein
+Empfangsbeleg. Bei unbestätigtem Transport bleibt dasselbe geprüfte Paket
+erneut prüfbar; fehlerhafte Pakete und Originale werden nicht gelöscht.
 Keine neue Schlüsselvergabe, Dienstinstallation, Übertragung oder Löschung
 durch bloßes Starten einer Offline-Auswertung. Daten bleiben privat.
 

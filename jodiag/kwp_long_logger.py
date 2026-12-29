@@ -246,14 +246,20 @@ def capture(port, target, path, *, seconds=60, confirmed=False,
                 row["lateness_s"]=max(0,clock()-due)
                 row["effective_period_s"]=effective_period
             count+=1
+            interrupted=False
             try:
                 row["raw"]=elm_probe._exchange(t,cmd,timeout=8 if cmd=="0100" else 3)
                 row.update(kwp_live.target_reply(cmd,row["raw"],target))
+            except KeyboardInterrupt:
+                # Record the attempted request before finalizing cancellation.
+                row.update(status="error",error="KeyboardInterrupt",records=[{"status":"error"}])
+                interrupted=True
             except (OSError,ValueError,TimeoutError) as exc:
                 row.update(status="error",error=type(exc).__name__,records=[{"status":"error"}])
             row["response_elapsed_s"]=clock()-origin
             if segmented:log.append(row)
             else:_write(log,row)
+            if interrupted:raise KeyboardInterrupt
             notify(count)
             return row
         state="idle"
@@ -339,6 +345,9 @@ def capture(port, target, path, *, seconds=60, confirmed=False,
                                             "ATI":info["adapter_identity"],
                                             "STDI":info["device_identity"],
                                             "VTVERS":info["firmware"],"ATRV":raw})["voltage_v"]
+                                    except KeyboardInterrupt:
+                                        event("voltage_check",started_elapsed_s=voltage_started,voltage_v=None,accepted=False,error="KeyboardInterrupt")
+                                        raise
                                     except (OSError,ValueError,TimeoutError) as exc:
                                         event("voltage_check",started_elapsed_s=voltage_started,voltage_v=None,accepted=False,error=type(exc).__name__)
                                         return "adapter_voltage_unavailable"
@@ -392,7 +401,7 @@ def capture(port, target, path, *, seconds=60, confirmed=False,
                     if setup_started:
                         try:
                             close_ok=elm_probe._exchange(t,"ATPC")=="OK"
-                        except (OSError,ValueError,TimeoutError):
+                        except (OSError,ValueError,TimeoutError,KeyboardInterrupt):
                             close_ok=False
                         transition("closing")
                         event("close",confirmed=close_ok)

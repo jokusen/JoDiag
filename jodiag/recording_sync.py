@@ -151,11 +151,43 @@ def _check_package(bundle,key,session_name):
         return len(pairs)
 
 
+def _cursor_order(recordings, cursor):
+    paths=sorted(recordings.iterdir())
+    # Scheduling metadata only; never use its value as a path or a receipt.
+    # An unreadable/obsolete cursor cannot authorize or skip a source.
+    try:
+        if cursor.is_symlink() or not cursor.is_file():
+            raise ValueError("No cursor")
+        with cursor.open("rb") as stream:
+            raw=stream.read(1025)
+        if len(raw)>1024:raise ValueError("Invalid cursor")
+        state=json.loads(raw)
+        after=state["after"]
+        if (state["schema"]!="jodiag.sync_cursor.v1" or type(after) is not str
+                or not archive.STAMP.fullmatch(after)):
+            raise ValueError("Invalid cursor")
+    except (OSError,ValueError,TypeError,KeyError,UnicodeError):
+        return paths
+    return [p for p in paths if p.name>after]+[p for p in paths if p.name<=after]
+
+
+def _save_cursor(cursor, after):
+    if cursor.is_symlink() or (cursor.exists() and not cursor.is_file()):
+        raise ValueError("Invalid cursor destination")
+    with tempfile.TemporaryDirectory(prefix=".cursor-",dir=cursor.parent) as tmp:
+        candidate=Path(tmp)/"cursor.json"
+        drive_logger._json_file(candidate,{"schema":"jodiag.sync_cursor.v1","after":after})
+        os.chmod(candidate,0o600)
+        os.replace(candidate,cursor)
+
+
 def tick(root,config):
     root=Path(root)
     outbox=root/"sync-outbox";receipts=root/"sync-receipts"
     sent=0;skipped=0;deferred=0;attempts=0;local_errors=0;transfer_stopped=False
-    for p in sorted((root/"drive-recordings").iterdir()):
+    cursor=outbox/".tick-cursor.json"
+    last_attempted=None
+    for p in _cursor_order(root/"drive-recordings",cursor):
         # Only modern recorded, finalized sessions; no legacy provenance guesses.
         if not p.is_dir() or p.is_symlink() or not archive.STAMP.fullmatch(p.name):continue
         head=p/("profile-check.json" if (p/"profile-check.json").is_file() else "session.json")
@@ -185,6 +217,7 @@ def tick(root,config):
         except (OSError,ValueError,KeyError,TypeError,AttributeError,zipfile.BadZipFile):
             # Preserve the source and suspect outbox. Other recordings remain eligible.
             deferred+=1;local_errors+=1
+            last_attempted=p.name
             continue
         try:
             r=send(bundle,config)
@@ -196,6 +229,10 @@ def tick(root,config):
             deferred+=1;transfer_stopped=True
             break
         sent+=1
+        last_attempted=p.name
+    # Advance only past completed local attempts; an unconfirmed transfer
+    # remains eligible on the next tick, without replaying confirmed receipts.
+    if last_attempted is not None:_save_cursor(cursor,last_attempted)
     return {"sent":sent,"already_confirmed":skipped,"deferred":deferred,
             "local_package_errors":local_errors,"transfer_stopped":transfer_stopped}
 
