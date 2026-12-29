@@ -1,5 +1,7 @@
 # JoDiag
 
+**Licensing:** New own contributions follow the [reciprocal licensing policy](LICENSING.md); existing MIT releases and third-party rights remain intact.
+
 Open-source vehicle diagnostic utilities, including Renault DDT index comparison, offline replay and an experimental, explicitly enabled read-only CAN OBD CLI. No ECU coding or write operations are implemented. Hardware qualification is pending.
 
 ## Local development
@@ -21,7 +23,7 @@ Identifiers are examples, not vehicle data. Exact identifier matches are not pro
 - Read-only live data, JoRDKS and JoMeasure integration, JoData backups.
 - No automatic ECU coding. No manufacturer files, vehicle identifiers or logs in this repository.
 
-DDT4all and PyRen remain independent projects with their own licenses. Manufacturer databases are not included. This code is MIT licensed.
+DDT4all and PyRen remain independent projects with their own licenses. Manufacturer databases are not included. The pre-transition code remains MIT licensed; new own contributions follow [LICENSING.md](LICENSING.md).
 
 ## DDT4all German preview
 
@@ -1092,7 +1094,7 @@ signal IDs; no scaling decoder or live command execution is introduced.
 Local DDT index candidates can be normalized via the Python API.
 
 Reference files are obtained separately; their contents are not
-bundled in this MIT-licensed repository. CanZE program license is
+bundled in this repository. CanZE program license is
 GPL-3.0-or-later; individual data rights are not independently
 established. OBDb data: CC BY-SA 4.0, attribution to
 [OBDb](https://github.com/OBDb), with share-alike for redistributed
