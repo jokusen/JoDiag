@@ -1660,7 +1660,7 @@ promotion remain required. Run one cycle at a time; no daemon is installed.
 ```sh
 python3 -m jodiag.development_release
 ```
-On musik1 this queries the protected managed JoTasks owner's resource
+On a separately configured local host this queries the protected managed JoTasks owner's resource
 observation and independent host-receipt reader. It is an informational
 preflight, never a grant or an installer. Use the paired backup options
 to create an exclusive, verified SQLite backup. See
@@ -1669,3 +1669,27 @@ rollout gates. The historical patch is not suitable for the managed owner.
 Development cycles reserve a SQLite writer before selecting new seeds;
 bounded historical failure replays are kept as additional revision-scoped
 observations, never as automatic failure closure.
+
+## Passive drive logger (experimental)
+
+Use `python -m jodiag.drive_logger_gui` or Diagnose → Fahrtlogger (passiv).
+Offline demo and stationary adapter qualification first; no live driving
+without independently documented electrical listen-only evidence.
+See [the logger guide](docs/PASSIVE_DRIVE_LOGGER.md).
+
+## KWP2000 long-duration recording and private reference analysis
+
+The existing experimental KWP recorder, segmented storage, archive
+verification/recovery, restricted LAN recording transfer, and offline
+scheduling/event/reference analysis now form one repository source release.
+Start with an adapter-free rehearsal:
+
+```sh
+python -m jodiag.kwp_long_logger rehearse private/hour-rehearsal
+python -m jodiag.kwp_long_logger analyze private/hour-rehearsal
+```
+
+This is virtual time, not vehicle access. See the [complete guide](docs/KWP_LONG_LOGGER.md)
+and [acceptance checklist](docs/DRIVE_ACCEPTANCE.md) for mode boundaries,
+private export handling and the independent qualification requirement.
+No public-road qualification or vehicle-state modification is implied.

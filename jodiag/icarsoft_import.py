@@ -124,6 +124,72 @@ def series(report):
     return [Series(label,unit,"Aufgezeichnete Zeit [s]",tuple((f["time_s"],vals.get(i)) for i,f in enumerate(frames)))
             for (_,label,unit),vals in keys.items() if any(v is not None for v in vals.values())]
 
+def reference_summary(report, *, speed_id=None):
+    """Describe an external recording without inferring vehicle or PID identities.
+
+    An optional speed-channel ID is an explicit operator selection, not an
+    inferred translation. Times are exported frame times (not ECU sample
+    times). No interpolation, time integration, or driving authorization.
+    """
+    if (report.get("schema")!="jodiag.icarsoft_stream.v1"
+            or report.get("kind")!="external_historical_recording"):
+        raise ValueError("Select external measurement recording")
+    frames=report.get("frames")
+    if not isinstance(frames,list) or not 1<=len(frames)<=MAX_ROWS:
+        raise ValueError("Invalid frame count")
+    times=[]
+    keys={}
+    for i,f in enumerate(frames):
+        t=f["time_s"]
+        if type(t) not in (int,float) or not math.isfinite(t) or t<0 or times and t<times[-1]:
+            raise ValueError("Invalid frame time")
+        times.append(t)
+        seen=set()
+        for c in f["channels"]:
+            key=(c["id"],c["label"],c["unit"])
+            if key in seen:raise ValueError("Duplicate frame channel")
+            seen.add(key)
+            v=c["value"]
+            if v is not None and (type(v) not in (int,float) or not math.isfinite(v)):
+                raise ValueError("Invalid numeric sample")
+            channel=keys.setdefault(key,[])
+            if v is not None:channel.append((t,v))
+    if len(keys)>4096:raise ValueError("Too many channels")
+    channels=[]
+    for (cid,label,unit),points in keys.items():
+        gaps=[b[0]-a[0] for a,b in zip(points,points[1:])]
+        values=[v for _,v in points]
+        channels.append({"id":cid,"label":label,"unit":unit,
+            "numeric_samples":len(points),"missing_or_non_numeric":len(frames)-len(points),
+            "min":min(values) if values else None,"max":max(values) if values else None,
+            "mean_frame_interval_s":sum(gaps)/len(gaps) if gaps else None,
+            "max_frame_gap_s":max(gaps) if gaps else None,
+            "repeated_frame_timestamps":sum(g==0 for g in gaps)})
+    motion=None
+    if speed_id is not None:
+        if type(speed_id) is not int:raise ValueError("Select numeric channel ID")
+        matched=[(k,v) for k,v in keys.items() if k[0]==speed_id]
+        if len(matched)!=1 or matched[0][0][2]!="km/h":
+            raise ValueError("Select one unambiguous km/h speed channel")
+        key,points=matched[0]
+        if not points or any(v<0 for _,v in points):
+            raise ValueError("No valid speed observations")
+        motion={"selected_speed_id":speed_id,"label":key[1],
+                "zero_samples":sum(v==0 for _,v in points),
+                "positive_samples":sum(v>0 for _,v in points),
+                "unknown_frames":len(frames)-len(points),
+                "max_observed_kmh":max(v for _,v in points)}
+    return {"schema":"jodiag.external_reference_review.v1",
+            "source_kind":report["kind"],"frame_count":len(frames),
+            "duration_between_frames_s":times[-1]-times[0],
+            "repeated_frame_timestamps":sum(a==b for a,b in zip(times,times[1:])),
+            "metadata_count_matches":report.get("count_matches"),
+            "channels":channels,"speed_observations":motion,
+            "vehicle_identity_verified":False,"road_qualified":False,
+            "vehicle_requests_sent":0,
+            "note":"Export frame time only; numeric coverage is not ECU refresh rate. Missing values are not zero. No proof of route, continuous motion, or hardware safety."}
+
+
 def batch(folder):
     root=Path(folder);files=sorted(root.rglob("*.log"))
     if not 1<=len(files)<=MAX_FILES:raise ValueError("Select bounded history folder")
