@@ -2,7 +2,7 @@
 No interpolation, automatic synchronization, hardware access or calibration claim.
 """
 import math
-from .telemetry import Series,obd_series
+from .telemetry import Series,finite_number,obd_series
 from .measure_import import validate,series
 
 def prepare(transactions,measurement,*,obd_kind,obd_anchor_s,measure_anchor_s,anchor_note,confirmed=False,second_anchor=None):
@@ -11,7 +11,7 @@ def prepare(transactions,measurement,*,obd_kind,obd_anchor_s,measure_anchor_s,an
     data=validate(measurement)
     if obd_kind!=data["kind"]:raise ValueError("Do not mix simulation and recorded measurements")
     if not isinstance(anchor_note,str) or not anchor_note.strip() or len(anchor_note)>500:raise ValueError("Describe shared timing event")
-    if any(type(x) not in (int,float) or not math.isfinite(x) or x<0 for x in (obd_anchor_s,measure_anchor_s)):
+    if any(type(x) not in (int,float) or not finite_number(x) or x<0 for x in (obd_anchor_s,measure_anchor_s)):
         raise ValueError("Invalid manual time anchor")
     a=obd_series(transactions);b=series(data)
     if not a or any(s.axis!="Zeit seit Sitzungsbeginn [s]" for s in a):raise ValueError("Timed OBD recording required")
@@ -23,7 +23,7 @@ def prepare(transactions,measurement,*,obd_kind,obd_anchor_s,measure_anchor_s,an
     if not al<=obd_anchor_s<=ah or not bl<=measure_anchor_s<=bh:raise ValueError("Anchor outside recorded interval")
     scale=1.0;alignment="manual_single_event"
     if second_anchor is not None:
-        if not isinstance(second_anchor,(list,tuple)) or len(second_anchor)!=2 or any(type(x) not in (int,float) or not math.isfinite(x) for x in second_anchor):
+        if not isinstance(second_anchor,(list,tuple)) or len(second_anchor)!=2 or any(type(x) not in (int,float) or not finite_number(x) for x in second_anchor):
             raise ValueError("Invalid second event")
         a2,b2=second_anchor
         if not obd_anchor_s<a2<=ah or not measure_anchor_s<b2<=bh:

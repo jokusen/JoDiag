@@ -3,6 +3,15 @@ from dataclasses import dataclass
 import math
 from .lpg import CHANNELS
 
+def finite_number(value):
+    """Check numeric chart inputs without converting the stored value."""
+    if isinstance(value,bool) or not isinstance(value,(int,float)):
+        return False
+    try:
+        return math.isfinite(value)
+    except OverflowError:
+        return False
+
 @dataclass(frozen=True)
 class Series:
     label:str
@@ -11,6 +20,11 @@ class Series:
     points:tuple
 
 def lpg_series(rows):
+    for r in rows:
+        if not finite_number(r["time_s"]):raise ValueError("Invalid LPG time")
+        for k in CHANNELS:
+            v=r.get(k)
+            if v is not None and not finite_number(v):raise ValueError("Invalid LPG sample")
     return [Series(k,u,"Zeit [s]",tuple((r["time_s"],r.get(k)) for r in rows))
             for k,u in CHANNELS.items() if any(k in r for r in rows)]
 
@@ -18,7 +32,7 @@ def obd_series(transactions):
     channels={}
     # Use monotonic relative time only when complete and valid; old logs keep indices.
     times=[tx.get("elapsed_s") for tx in transactions]
-    timed=bool(times) and all(type(t) in (int,float) and math.isfinite(t) and t>=0 for t in times)
+    timed=bool(times) and all(type(t) in (int,float) and finite_number(t) and t>=0 for t in times)
     timed=timed and all(a<=b for a,b in zip(times,times[1:]))
     if any(t is not None for t in times) and not timed:
         raise ValueError("Invalid or incomplete elapsed time")
@@ -31,12 +45,12 @@ def obd_series(transactions):
             if k in seen:raise ValueError("Multiple samples of same channel in one transaction")
             seen.add(k)
             v=row["value"]
-            if isinstance(v,bool) or not isinstance(v,(int,float)) or not math.isfinite(v):
+            if not finite_number(v):
                 raise ValueError("Invalid sample")
             channels.setdefault(k,[]).append((i,v))
             if "sensor_trim_pct" in row:
                 trim=row["sensor_trim_pct"]
-                if trim is not None and (type(trim) not in (int,float) or not math.isfinite(trim)):
+                if trim is not None and (type(trim) not in (int,float) or not finite_number(trim)):
                     raise ValueError("Invalid sensor trim")
                 trim_key=(row["ecu"],tx["command"],row["label"]+" / Gemischkorrektur","%")
                 if trim_key in seen:raise ValueError("Multiple samples of same channel")
@@ -55,10 +69,11 @@ def segments(series):
     """Split at missing measurements; never replace missing readings with zero."""
     runs=[]; run=[]
     for x,y in series.points:
+        if not finite_number(x) or (y is not None and not finite_number(y)):
+            raise ValueError("Invalid plot point")
         if y is None:
             if run:runs.append(tuple(run));run=[]
         else:
-            if not math.isfinite(x) or not math.isfinite(y):raise ValueError("Invalid plot point")
             run.append((x,y))
     if run:runs.append(tuple(run))
     return runs
