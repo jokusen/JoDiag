@@ -72,4 +72,6 @@ def layout(series):
     xs=[x for s in series for x,_ in s.points]
     if not xs: raise ValueError("Keine Messpunkte")
     lo,hi=min(xs),max(xs)
+    if not math.isfinite(hi-lo) or (hi==lo and lo+1<=lo):
+        raise ValueError("Zeitachsenbreite nicht darstellbar")
     return (lo, hi if hi>lo else lo+1), runs
