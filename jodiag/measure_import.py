@@ -24,7 +24,8 @@ def validate(data):
     if not isinstance(channels,dict) or not 1<=len(channels)<=64:
         raise ValueError("Invalid channel count")
     for k,unit in channels.items():
-        if not isinstance(k,str) or not k.strip() or len(k)>100 or unit not in UNITS:
+        if (not isinstance(k,str) or not k.strip() or len(k)>100 or k=="time_s"
+                or not isinstance(unit,str) or unit not in UNITS):
             raise ValueError("Invalid channel or unit")
     rows=data.get("samples")
     if not isinstance(rows,list) or not 1<=len(rows)<=100000:raise ValueError("Invalid measurement count")
