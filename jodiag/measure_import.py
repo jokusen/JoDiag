@@ -1,8 +1,7 @@
 """Proposed JoMeasure file interchange. No electrical interface or calibration claims."""
 import json
-import math
 from pathlib import Path
-from .telemetry import Series
+from .telemetry import Series,finite_number
 
 UNITS={"V","mV","A","mA","Ohm","kOhm","Hz","kHz","W","°C","dB","dBV","s","ms"}
 def load(path):
@@ -33,11 +32,11 @@ def validate(data):
     for r in rows:
         if not isinstance(r,dict) or set(r)-{"time_s"}-channels.keys():raise ValueError("Unknown channel")
         t=r.get("time_s")
-        if type(t) not in (int,float) or not math.isfinite(t) or t<0 or t<prev:
+        if type(t) not in (int,float) or not finite_number(t) or t<0 or t<prev:
             raise ValueError("Invalid time")
         prev=t
         for k,v in r.items():
-            if k!="time_s" and v is not None and (type(v) not in (int,float) or not math.isfinite(v)):
+            if k!="time_s" and v is not None and (type(v) not in (int,float) or not finite_number(v)):
                 raise ValueError("Invalid measurement")
     return data
 def series(data):
