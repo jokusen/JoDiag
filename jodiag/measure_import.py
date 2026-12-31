@@ -9,6 +9,14 @@ def load(path):
     p=Path(path)
     if p.stat().st_size>16*1024*1024:raise ValueError("Measurement file too large")
     return validate(json.loads(p.read_text(encoding="utf-8-sig")))
+def _is_finite_number(value):
+    if type(value) not in (int,float):
+        return False
+    try:
+        return math.isfinite(value)
+    except OverflowError:
+        return False
+
 def validate(data):
     if not isinstance(data,dict) or data.get("schema")!="jodiag.measure.v1":
         raise ValueError("Unknown measurement format")
@@ -34,11 +42,11 @@ def validate(data):
     for r in rows:
         if not isinstance(r,dict) or set(r)-{"time_s"}-channels.keys():raise ValueError("Unknown channel")
         t=r.get("time_s")
-        if type(t) not in (int,float) or not math.isfinite(t) or t<0 or t<prev:
+        if not _is_finite_number(t) or t<0 or t<prev:
             raise ValueError("Invalid time")
         prev=t
         for k,v in r.items():
-            if k!="time_s" and v is not None and (type(v) not in (int,float) or not math.isfinite(v)):
+            if k!="time_s" and v is not None and not _is_finite_number(v):
                 raise ValueError("Invalid measurement")
     return data
 def series(data):
