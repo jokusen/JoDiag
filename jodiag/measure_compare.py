@@ -37,6 +37,10 @@ def prepare(transactions,measurement,*,obd_kind,obd_anchor_s,measure_anchor_s,an
     axis="Manuell zugeordnete Zeit [s]; keine Synchronisationsgarantie"
     combined=[Series("OBD / "+s.label,s.unit,axis,s.points) for s in a]+[
         Series("Messgerät / "+s.label,s.unit,axis,tuple((x*scale+shift,y) for x,y in s.points)) for s in b]
+    if not math.isfinite(shift) or not math.isfinite(lo) or not math.isfinite(hi):
+        raise ValueError("Non-finite time alignment")
+    if any(not math.isfinite(x) for s in combined for x,y in s.points):
+        raise ValueError("Non-finite aligned time")
     metadata={"kind":obd_kind,"measurement_source":data["source"],"calibration_status":data["calibration_status"],
               "alignment":alignment,"obd_anchor_s":obd_anchor_s,"measure_anchor_s":measure_anchor_s,
               "anchor_note":anchor_note.strip(),"offset_s":shift,"time_scale":scale,"second_anchor":list(second_anchor) if second_anchor is not None else None,"overlap_s":[lo,hi],
