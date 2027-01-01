@@ -16,6 +16,22 @@ class TelemetryTests(unittest.TestCase):
         self.assertEqual(len(s),2)
         self.assertTrue(all(x.axis=="Abfrageindex" and len(x.points)==2 for x in s))
         self.assertTrue(all(x.points[-1]==(1,None) for x in s))
+    def test_obd_rejects_nonfinite_fields(self):
+        def sample(value=0.45, elapsed_s=1.5, sensor_trim_pct=-2.5):
+            row = {"ecu": "7E8", "status": "ok", "label": "O2", "unit": "V",
+                   "value": value, "sensor_trim_pct": sensor_trim_pct}
+            return {"command": "0114", "elapsed_s": elapsed_s, "records": [row]}
+
+        expected = {"V": ((1.5, 0.45),), "%": ((1.5, -2.5),)}
+        self.assertEqual({s.unit: s.points for s in obd_series([sample()])}, expected)
+        for field, error in (("value", "Invalid sample"),
+                             ("elapsed_s", "Invalid or incomplete elapsed time"),
+                             ("sensor_trim_pct", "Invalid sensor trim")):
+            for bad in (float("nan"), float("inf"), float("-inf")):
+                with self.subTest(field=field, bad=bad):
+                    with self.assertRaisesRegex(ValueError, "^" + error + "$"):
+                        obd_series([sample(**{field: bad})])
+
     def test_registry(self):
         p=profiles()
         self.assertEqual(len({x["id"] for x in p}),len(p))

@@ -7,6 +7,8 @@ in a private temporary copy. All original bytes remain untouched.
 import argparse
 import hashlib
 import json
+import os
+import stat
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -20,13 +22,30 @@ def review(path):
     if (p/"measurements.jsonl").exists() or (p/"measurements.jsonl").is_symlink():
         raise ValueError("Mixed measurement formats")
 
+    versions={}
+
+    def version(info):
+        return (info.st_dev,info.st_ino,info.st_size,info.st_mtime_ns,info.st_ctime_ns)
+
     def snapshot(f,maximum):
-        if f.is_symlink() or not f.is_file() or f.stat().st_size>maximum:
-            raise ValueError("Invalid source file")
-        raw=f.read_bytes()
-        if len(raw)>maximum:
-            raise ValueError("Source size limit")
-        return raw
+        try:
+            before=f.lstat()
+            if not stat.S_ISREG(before.st_mode) or before.st_size>maximum:
+                raise ValueError("Invalid source file")
+            expected=versions.setdefault(f.name,version(before))
+            if version(before)!=expected:
+                raise ValueError("Recording changed during inspection")
+            with f.open("rb",buffering=0) as stream:
+                opened=os.fstat(stream.fileno())
+                if not stat.S_ISREG(opened.st_mode) or version(opened)!=expected:
+                    raise ValueError("Recording changed during inspection")
+                raw=stream.read(before.st_size)
+                if (len(raw)!=before.st_size or version(os.fstat(stream.fileno()))!=expected
+                        or version(f.lstat())!=expected):
+                    raise ValueError("Recording changed during inspection")
+            return raw
+        except OSError as exc:
+            raise ValueError("Invalid or changed source file") from exc
 
     head=snapshot(p/"session.json",64*1024)
     scope=json.loads(head)
