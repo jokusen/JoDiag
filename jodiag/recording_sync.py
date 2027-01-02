@@ -3,7 +3,9 @@ The host/key and fixed paths are local configuration, never archive-controlled.
 """
 import argparse
 import hashlib
+import io
 import json
+import stat
 import os
 from pathlib import Path
 import shutil
@@ -16,6 +18,8 @@ from . import recording_archive as archive, evidence_bundle as evidence, drive_l
 
 COMMAND="jodiag-import-v1"
 SCHEMA="jodiag.sync_receipt.v1"
+MARKER_SCHEMA="jodiag.sync_marker.v1"
+MAX_MARKER=16384
 MAX_WIRE=8*1024*1024
 MAX_PER_TICK=8
 ROOT=Path(__file__).resolve().parents[1]/"private"
@@ -65,7 +69,9 @@ def receive(stream, root=ROOT):
 
 
 def _verify_receipt(r,digest):
-    if (not isinstance(r,dict) or r.get("schema")!=SCHEMA or r.get("sha256")!=digest
+    if (not isinstance(digest,str) or len(digest)!=64 or any(c not in "0123456789abcdef" for c in digest)
+            or not isinstance(r,dict) or r.get("schema")!=SCHEMA or r.get("sha256")!=digest
+            or ("already_present" in r and type(r["already_present"]) is not bool)
             or type(r.get("files")) is not int or r["files"]<1
             or type(r.get("sessions")) is not int or r["sessions"]<1
             or type(r.get("requests")) is not int or r["requests"]<0
@@ -74,8 +80,30 @@ def _verify_receipt(r,digest):
     return r
 
 
+def _unique_object(items):
+    result={}
+    for key,value in items:
+        if key in result:raise ValueError("Duplicate JSON key")
+        result[key]=value
+    return result
+
+
+def _regular_bytes(path,limit):
+    info=path.lstat()
+    if not stat.S_ISREG(info.st_mode) or info.st_nlink!=1 or not 0<info.st_size<=limit:
+        raise ValueError("Invalid local evidence")
+    flags=os.O_RDONLY|getattr(os,"O_NOFOLLOW",0)|getattr(os,"O_NONBLOCK",0)|getattr(os,"O_BINARY",0)
+    with os.fdopen(os.open(path,flags),"rb") as stream:
+        current=os.fstat(stream.fileno())
+        if not os.path.samestat(info,current) or current.st_nlink!=1:
+            raise ValueError("Local evidence changed")
+        raw=stream.read(limit+1)
+    if len(raw)!=info.st_size:raise ValueError("Local evidence changed")
+    return raw
+
+
 def send(path,config):
-    raw=Path(path).read_bytes()
+    raw=_regular_bytes(Path(path),MAX_WIRE)
     if not raw or len(raw)>MAX_WIRE:raise ValueError("Archive size")
     # OpenSSH uses the already independently verified local known_hosts file.
     args=[config["ssh"],"-T","-o","BatchMode=yes","-o","StrictHostKeyChecking=yes",
@@ -84,7 +112,7 @@ def send(path,config):
           "-i",config["key"],config["destination"],COMMAND]
     run=subprocess.run(args,input=raw,stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=60)
     if run.returncode or len(run.stdout)>8192:raise OSError("SSH transfer not confirmed")
-    return _verify_receipt(json.loads(run.stdout),sha(raw))
+    return _verify_receipt(json.loads(run.stdout,object_pairs_hook=_unique_object),sha(raw))
 
 
 def source_key(path):
@@ -103,52 +131,134 @@ def seed(path,root,config):
     Verify every included source byte before issuing per-recording markers.
     """
     path=Path(path);root=Path(root)
-    with zipfile.ZipFile(path) as z:
-        _,entries=evidence._verify_open(z)
-        mapping=json.loads(z.read("evidence/recording-map.json"))
-        if mapping.get("schema")!=archive.SCHEMA:raise ValueError("Unknown archive")
-        groups={}
-        for item in mapping["entries"]:
-            rel=item["relative"]
-            if not archive._safe_relative(rel):raise ValueError("Unsafe path")
-            groups.setdefault(rel.split("/")[0],[]).append((rel,sha(z.read("evidence/"+item["file"]))))
-    keys=[]
-    for name,items in groups.items():
-        key=sha(json.dumps(sorted(items),separators=(",",":")).encode())
+    raw=_regular_bytes(path,MAX_WIRE)
+    digest=sha(raw)
+    groups,files=_package_groups(raw)
+    outbox=root/"sync-outbox"
+    outbox.mkdir(mode=0o700,exist_ok=True)
+    receipts=root/"sync-receipts"
+    _check_directories(receipts,outbox)
+    pending=[];existing=None
+    for name,key in groups.items():
         if key!=source_key(root/"drive-recordings"/name):raise ValueError("Source changed")
-        keys.append(key)
-    r=send(path,config)
-    if r["files"]!=sum(map(len,groups.values())):raise ValueError("Incomplete receipt")
-    for key in keys:
-        marker=root/"sync-receipts"/(key+".json")
-        if not marker.exists():drive_logger._json_file(marker,r)
+        marker=receipts/(key+".json")
+        confirmed=_confirmed(marker,outbox,key,name)
+        if confirmed is None:
+            pending.append((marker,key))
+        elif confirmed["sha256"]!=digest:
+            raise ValueError("Existing receipt belongs to another archive")
+        else:
+            existing=confirmed
+    if not pending:return existing
+    # Keep one immutable local copy for all source markers in this seed.
+    bundle=outbox/("seed-"+digest+".zip")
+    try:
+        bundle.lstat()
+    except FileNotFoundError:
+        with bundle.open("xb") as stream:stream.write(raw)
+    if _regular_bytes(bundle,MAX_WIRE)!=raw:raise ValueError("Seed cache differs")
+    r=existing if existing is not None else send(bundle,config)
+    _check_transfer(r,digest,files)
+    for name,key in groups.items():
+        if source_key(root/"drive-recordings"/name)!=key:raise ValueError("Source changed")
+    for marker,key in pending:
+        _write_marker(marker,key,"seed",digest,r)
     return r
 
 
-def _check_package(bundle,key,session_name):
-    """Check cached outbox against the selected source identity before sending."""
-    if bundle.is_symlink() or not bundle.is_file() or bundle.stat().st_size>MAX_WIRE:
-        raise ValueError("Invalid cached package")
-    with zipfile.ZipFile(bundle) as z:
+def _package_groups(raw):
+    """Derive source identities and the total file count from verified ZIP bytes."""
+    with zipfile.ZipFile(io.BytesIO(raw)) as z:
         _,entries=evidence._verify_open(z)
-        mapping=json.loads(z.read("evidence/recording-map.json"))
-        if mapping.get("schema")!=archive.SCHEMA or not isinstance(mapping.get("entries"),list):
+        mapping=json.loads(z.read("evidence/recording-map.json"),object_pairs_hook=_unique_object)
+        if (not isinstance(mapping,dict) or mapping.get("schema")!=archive.SCHEMA
+                or not isinstance(mapping.get("entries"),list)):
             raise ValueError("Unknown recording map")
         hashes={e["name"]:e["sha256"] for e in entries}
-        pairs=[];names=set();paths=set()
+        groups={};names=set();paths=set()
         for item in mapping["entries"]:
+            if not isinstance(item,dict) or set(item)!={"file","relative"}:
+                raise ValueError("Invalid cached map entry")
             name,rel=item["file"],item["relative"]
-            if (not archive._safe_relative(rel) or rel.split("/")[0]!=session_name
+            if (not archive._safe_relative(rel) or not isinstance(name,str)
                     or name not in hashes or name=="recording-map.json"
                     or name in names or rel in paths):
                 raise ValueError("Invalid cached map")
             names.add(name);paths.add(rel)
-            pairs.append((rel,hashes[name]))
-        if names|{"recording-map.json"}!=set(hashes) or not pairs:
+            groups.setdefault(rel.split("/")[0],[]).append((rel,hashes[name]))
+        if names|{"recording-map.json"}!=set(hashes) or not groups:
             raise ValueError("Incomplete cached package")
-        if sha(json.dumps(sorted(pairs),separators=(",",":")).encode())!=key:
-            raise ValueError("Cached package differs from source")
-        return len(pairs)
+        return {name:sha(json.dumps(sorted(pairs),separators=(",",":")).encode())
+                for name,pairs in groups.items()},len(paths)
+
+
+def _package_proof(bundle,key,session_name):
+    raw=_regular_bytes(bundle,MAX_WIRE)
+    groups,files=_package_groups(raw)
+    if groups!={session_name:key}:raise ValueError("Cached package differs from source")
+    return sha(raw),files
+
+
+def _check_package(bundle,key,session_name):
+    return _package_proof(bundle,key,session_name)[1]
+
+
+def _check_directories(receipts,outbox):
+    for directory in (receipts,outbox):
+        if directory.is_symlink() or not directory.is_dir():
+            raise ValueError("Invalid sync directory")
+
+
+def _check_transfer(receipt,digest,files):
+    # send() validates the wire receipt against the bytes actually transmitted.
+    # Independently compare its archive identity with the pre-transfer proof.
+    if (type(receipt["files"]) is not int or receipt["files"]!=files
+            or receipt.get("sha256",digest)!=digest):
+        raise ValueError("Incomplete or inconsistent receipt")
+
+
+def _write_marker(marker,key,mode,digest,receipt):
+    record=dict(receipt,marker_schema=MARKER_SCHEMA,source_key=key,
+                archive_sha256=digest,mode=mode)
+    data=json.dumps(record,separators=(",",":"),allow_nan=False).encode()
+    if len(data)>MAX_MARKER:raise ValueError("Oversized marker")
+    # Exclusive creation preserves any conflicting marker, including dangling links.
+    with marker.open("xb") as stream:stream.write(data)
+
+
+def _confirmed(marker,outbox,key,name):
+    """Only a genuinely absent marker permits a new transfer."""
+    try:
+        marker.lstat()
+    except FileNotFoundError:
+        return None
+    record=json.loads(_regular_bytes(marker,MAX_MARKER).decode("utf-8"),
+                      object_pairs_hook=_unique_object)
+    if not isinstance(record,dict):raise ValueError("Invalid receipt marker")
+    fields={"schema","sha256","files","sessions","requests","already_present","road_qualified"}
+    binding={"marker_schema","source_key","archive_sha256","mode"}
+    if set(record)-fields-binding:raise ValueError("Unknown marker fields")
+    receipt={k:v for k,v in record.items() if k in fields}
+    digest=receipt.get("sha256")
+    _verify_receipt(receipt,digest)
+    if binding.intersection(record):
+        if (record.get("marker_schema")!=MARKER_SCHEMA or record.get("source_key")!=key
+                or record.get("archive_sha256")!=digest or record.get("mode") not in ("single","seed")):
+            raise ValueError("Invalid source binding")
+        mode=record["mode"]
+    else:
+        # A legacy bare receipt needs independent proof from its exact single-source ZIP.
+        mode="single"
+    if mode=="single":
+        actual,files=_package_proof(outbox/(key+".zip"),key,name)
+    else:
+        raw=_regular_bytes(outbox/("seed-"+digest+".zip"),MAX_WIRE)
+        actual=sha(raw)
+        groups,files=_package_groups(raw)
+        if groups.get(name)!=key:raise ValueError("Source absent from seed")
+    if actual!=digest or receipt["files"]!=files:
+        raise ValueError("Receipt does not match verified archive")
+    return receipt
 
 
 def _cursor_order(recordings, cursor):
@@ -185,6 +295,7 @@ def tick(root,config):
     root=Path(root)
     outbox=root/"sync-outbox";receipts=root/"sync-receipts"
     sent=0;skipped=0;deferred=0;attempts=0;local_errors=0;transfer_stopped=False
+    marker_errors=0
     cursor=outbox/".tick-cursor.json"
     last_attempted=None
     for p in _cursor_order(root/"drive-recordings",cursor):
@@ -199,20 +310,28 @@ def tick(root,config):
             deferred+=1
             continue
         marker=receipts/(key+".json")
-        if marker.is_file():
-            skipped+=1
+        try:
+            _check_directories(receipts,outbox)
+            if _confirmed(marker,outbox,key,p.name) is not None:
+                skipped+=1
+                continue
+        except (OSError,ValueError,KeyError,TypeError,AttributeError,RecursionError,
+                RuntimeError,EOFError,zipfile.BadZipFile):
+            # Preserve ambiguous evidence for manual review. Never retry it silently.
+            deferred+=1;marker_errors+=1
             continue
         if attempts>=MAX_PER_TICK:break
         attempts+=1
         bundle=outbox/(key+".zip")
         try:
+            if bundle.is_symlink():raise ValueError("Linked cached package")
             if not bundle.exists():
                 with tempfile.TemporaryDirectory(prefix=".pack-",dir=outbox) as tmp:
                     candidate=Path(tmp)/"package.zip"
                     archive.pack(candidate,[p],confirmed=True)
                     if source_key(p)!=key:raise ValueError("Source changed during pack")
                     candidate.rename(bundle)
-            files=_check_package(bundle,key,p.name)
+            digest,files=_package_proof(bundle,key,p.name)
             if source_key(p)!=key:raise ValueError("Source changed before transfer")
         except (OSError,ValueError,KeyError,TypeError,AttributeError,zipfile.BadZipFile):
             # Preserve the source and suspect outbox. Other recordings remain eligible.
@@ -221,8 +340,9 @@ def tick(root,config):
             continue
         try:
             r=send(bundle,config)
-            if r["files"]!=files:raise ValueError("Incomplete receipt")
-            drive_logger._json_file(marker,r)
+            _check_transfer(r,digest,files)
+            if source_key(p)!=key:raise ValueError("Source changed during transfer")
+            _write_marker(marker,key,"single",digest,r)
         except (OSError,ValueError,KeyError,TypeError,subprocess.TimeoutExpired):
             # A common transport outage may affect every session. Retry next tick,
             # without deleting originals or issuing unconfirmed receipts.
@@ -234,7 +354,8 @@ def tick(root,config):
     # remains eligible on the next tick, without replaying confirmed receipts.
     if last_attempted is not None:_save_cursor(cursor,last_attempted)
     return {"sent":sent,"already_confirmed":skipped,"deferred":deferred,
-            "local_package_errors":local_errors,"transfer_stopped":transfer_stopped}
+            "local_package_errors":local_errors,"receipt_marker_errors":marker_errors,
+            "transfer_stopped":transfer_stopped}
 
 
 def main():
@@ -261,7 +382,8 @@ def main():
     except (OSError,ValueError,KeyError,TypeError,subprocess.TimeoutExpired,zipfile.BadZipFile):
         print("JODIAG_SYNC_NOT_CONFIRMED",file=sys.stderr)
         return 1
-    return 1 if args.action=="tick" and (r["transfer_stopped"] or r["local_package_errors"]) else 0
+    return 1 if args.action=="tick" and (r["transfer_stopped"] or r["local_package_errors"]
+                                         or r["receipt_marker_errors"]) else 0
 
 
 if __name__=="__main__":raise SystemExit(main())
