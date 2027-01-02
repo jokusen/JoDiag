@@ -72,3 +72,32 @@ class ObdSeriesSampleErrorsTests(unittest.TestCase):
             Series("7E8 / RPM", "rpm", "Abfrageindex", ((0, 800), (2, None), (4, 900))),
             Series("7E8 / Speed", "km/h", "Abfrageindex", ((1, 30), (3, None), (5, 40))),
         ])
+
+    def test_same_label_with_different_pid_or_unit_keeps_separate_series(self):
+        base = {"ecu": "7E8", "status": "ok", "label": "RPM", "unit": "rpm", "value": 800}
+        failed = dict(base, status="negative_response", value=999)
+        other_unit = dict(base, unit="rpm/s", value=1000)
+        other_failed = dict(other_unit, status="negative_response", value=1999)
+
+        pid_tx = [
+            {"command": "010C", "records": [base]},
+            {"command": "010D", "records": [dict(base, value=900)]},
+            {"command": "010C", "records": [failed]},
+            {"command": "010D", "records": [failed]},
+            {"command": "010C", "records": [dict(base, value=1000)]},
+            {"command": "010D", "records": [dict(base, value=901)]},
+        ]
+        self.assertEqual(obd_series(pid_tx), [
+            Series("7E8 / RPM", "rpm", "Abfrageindex", ((0, 800), (2, None), (4, 1000))),
+            Series("7E8 / RPM", "rpm", "Abfrageindex", ((1, 900), (3, None), (5, 901))),
+        ])
+
+        unit_tx = [
+            {"command": "010C", "records": [base, other_unit]},
+            {"command": "010C", "records": [failed, dict(other_unit, value=1100)]},
+            {"command": "010C", "records": [dict(base, value=900), other_failed]},
+        ]
+        self.assertEqual(obd_series(unit_tx), [
+            Series("7E8 / RPM", "rpm", "Abfrageindex", ((0, 800), (1, None), (2, 900))),
+            Series("7E8 / RPM", "rpm/s", "Abfrageindex", ((0, 1000), (1, 1100), (2, None))),
+        ])
