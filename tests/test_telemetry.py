@@ -2,6 +2,24 @@ import unittest
 from jodiag.telemetry import lpg_series,obd_series,segments
 from jodiag.interfaces import profiles
 class TelemetryTests(unittest.TestCase):
+    def test_lpg_rejects_negative_start_and_backward_time(self):
+        for times in ((-0.25,), (0, 2, 1.5), (3, 3, 0)):
+            with self.subTest(times=times):
+                with self.assertRaisesRegex(ValueError, "Invalid LPG time"):
+                    lpg_series([{"time_s": t, "rpm": 800} for t in times])
+
+    def test_lpg_checks_time_even_across_missing_samples(self):
+        with self.assertRaisesRegex(ValueError, "Invalid LPG time"):
+            lpg_series([{"time_s": 0, "rpm": 800}, {"time_s": 2},
+                        {"time_s": 1, "rpm": 900}])
+
+    def test_lpg_equal_times_preserve_order_and_gaps(self):
+        series, = lpg_series([{"time_s": 0, "rpm": 800},
+                              {"time_s": 0, "rpm": 810},
+                              {"time_s": 1.5},
+                              {"time_s": 1.5, "rpm": 900}])
+        self.assertEqual(series.points, ((0, 800), (0, 810), (1.5, None), (1.5, 900)))
+
     def test_missing(self):
         s=lpg_series([{"time_s":0,"rpm":800},{"time_s":1},{"time_s":2,"rpm":900}])[0]
         self.assertEqual(s.points,((0,800),(1,None),(2,900)))

@@ -20,8 +20,12 @@ class Series:
     points:tuple
 
 def lpg_series(rows):
+    previous_time = 0
     for r in rows:
-        if not finite_number(r["time_s"]):raise ValueError("Invalid LPG time")
+        time_s = r["time_s"]
+        if not finite_number(time_s) or time_s < previous_time:
+            raise ValueError("Invalid LPG time")
+        previous_time = time_s
         for k in CHANNELS:
             v=r.get(k)
             if v is not None and not finite_number(v):raise ValueError("Invalid LPG sample")
